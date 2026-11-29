@@ -23,5 +23,25 @@ eq('bad category', E.calculate({ areas: [{ category: 'C9', areaM2: 10 }] }).ok, 
 eq('zero area', E.calculate({ areas: [{ category: 'C7', areaM2: 0 }] }).ok, false);
 eq('custom needs DF', E.calculate({ areas: [{ category: 'custom', areaM2: 10, densityVaM2: 100 }] }).ok, false);
 eq('status', window.EngTables.meta('sec_dps01_load_density_demand').status, 'verified_secondary');
+// Scenario B (central AC entered): C7 1000 m2 -> base 176 kVA, unit AC 104 kVA (104 VA/m2, needs_review)
+var bOn = E.calculate({ areas: [{ category: 'C7', areaM2: 1000, acGroup: 'g', centralAcKva: 50 }], assumptions: { acMode: 'B', acRule: 'yes' } });
+eq('B rule on: AC applied = max(50,104) so CL = 176', bOn.connectedKva, 176, 1e-9);
+var bOff = E.calculate({ areas: [{ category: 'C7', areaM2: 1000, acGroup: 'g', centralAcKva: 50 }], assumptions: { acMode: 'B', acRule: 'no' } });
+eq('B rule off: CL = 176 - 104 + 50 = 122', bOff.connectedKva, 122, 1e-9);
+eq('B rule off: DL = 122 x 0.6', bOff.demandKva, 73.2, 1e-9);
+var bBig = E.calculate({ areas: [{ category: 'C7', areaM2: 1000, acGroup: 'g', centralAcKva: 150 }], assumptions: { acMode: 'B', acRule: 'yes' } });
+eq('B entered 150 > minimum: CL = 176 - 104 + 150 = 222', bBig.connectedKva, 222, 1e-9);
+var bTwo = E.calculate({ areas: [{ category: 'C7', areaM2: 1000, acGroup: 'g', centralAcKva: 50 }, { category: 'C7', areaM2: 500, acGroup: 'g' }], assumptions: { acMode: 'B', acRule: 'no' } });
+eq('B group of two lines: total CL = 264 - 156 + 50 = 158', bTwo.connectedKva, 158, 1e-9);
+eq('B custom without AC share is an error', E.calculate({ areas: [{ category: 'custom', areaM2: 100, densityVaM2: 100, demandFactor: 0.6 }], assumptions: { acMode: 'B', acRule: 'no' } }).ok, false);
+eq('B needs the rule answer', E.calculate({ areas: [{ category: 'C7', areaM2: 1000 }], assumptions: { acMode: 'B' } }).ok, false);
+eq('A unchanged without acMode', E.calculate({ areas: [{ category: 'C7', areaM2: 1000 }] }).connectedKva, 176, 1e-9);
+// Ceiling per floor: 1000 m2 at 4.5 m and 1000 m2 at 3.5 m -> extra = 1000 x 1 x 24 / 1000 = 24 kVA (added after DF, as before)
+var cf = E.calculate({ areas: [{ category: 'C7', areaM2: 1000, heightM: 4.5 }, { category: 'C7', areaM2: 1000, heightM: 3.5 }], assumptions: { ceiling: 'above', rate: '24' } });
+eq('per-floor ceiling extra 24 kVA', cf.connectedKva - 2 * 176, 24, 1e-9);
+eq('per-floor ceiling: DL = 2 x 176 x 0.6 + 24', cf.demandKva, 211.2 + 24, 1e-9);
+var cs = E.calculate({ areas: [{ category: 'C7', areaM2: 2000 }], assumptions: { ceiling: 'above', heightM: 4.5, rate: '24' } });
+eq('single height unchanged: 2000 x 1 x 24 / 1000 = 48', cs.connectedKva - 352, 48, 1e-9);
+eq('per-floor all <= 3.5 is an error', E.calculate({ areas: [{ category: 'C7', areaM2: 100, heightM: 3.5 }], assumptions: { ceiling: 'above' } }).ok, false);
 if (fails) { console.log(fails + ' FAILED'); process.exit(1); }
 console.log('ALL LOADEST TESTS PASSED');
