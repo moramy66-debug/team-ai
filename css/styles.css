@@ -649,3 +649,12 @@ body .ec-modal textarea,body .ec-modal .ec-input,body .ec-modal select{font-size
 .ec-modal table td,.ec-modal table th{overflow-wrap:anywhere;word-break:normal;vertical-align:top}
 .ec-modal table td:nth-child(1){min-width:96px}
 .ec-modal table td:nth-child(3){min-width:130px}
+/* v194 Tables as cards on phones */
+@media (max-width:640px){
+ .ec-table-wrap{overflow:visible;border:0}
+ .ec-table-wrap .ec-table,.ec-table-wrap .ec-table tbody{display:block;width:100%}
+ .ec-table-wrap .ec-table thead{display:none}
+ .ec-table-wrap .ec-table tr{display:block;margin:0 0 10px;padding:10px 12px;border:1px solid var(--line,#2a3347);border-radius:12px}
+ .ec-table-wrap .ec-table td{display:block;min-width:0!important;padding:4px 0;border:0;text-align:start;direction:ltr;unicode-bidi:plaintext}
+ .ec-table-wrap .ec-table td::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;opacity:.65;margin-bottom:1px}
+}
