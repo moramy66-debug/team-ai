@@ -21,5 +21,6 @@ assert.strictEqual(q.phases, undefined, 'phases must not be filled silently');
 const rep = C.buildReport('vdrop', { size_mm2: '95', currentA: '120', lengthM: '80', voltageV: '', phases: '3', conductor: '', insulation: '', powerFactor: '' }, { size_mm2: 'from your text' }, { summary: 'Voltage Drop: 1 V', steps: [{ step: 's', formula: 'f', substitution: 'x|y', result: 'r' }], warnings: ['w'], tablesUsed: [{ id: 't', status: 'verified_secondary', source: '' }] });
 assert(/default \(assumption\): 400 V/.test(rep)); assert(!/x\|y/.test(rep)); assert(/parallel cables/.test(rep));
 const bk = ctx.EngSheet.book({title:'T',edition:'E',meta:[['Project','P']],kpis:[{l:'Demand',v:'1,234.50',u:'kVA'}],sections:[{type:'cards',title:'Per floor',rows:[{head:'GF',cells:[['Area','10.00'],['kVA','2.50']]},{head:'Total',total:1,cells:[['Area','10.00'],['kVA','2.50']]}]},{type:'box',title:'Open',kind:'open',items:['q']}]});
-assert.strictEqual(bk.sheets[0].rows[5][1].v, 1234.5); assert(bk.sheets[0].merges.length>2);
+assert.strictEqual(bk.sheets.length, 3); assert.strictEqual(bk.sheets.map(x=>x.name).join(','), 'Summary,Assumptions,Calculation');
+const kr = bk.sheets[0].rows.filter(r=>r&&r[0]&&r[0].v==='Demand')[0]; assert.strictEqual(kr[1].v, 1234.5); assert(bk.sheets[0].merges.length>2);
 console.log('ALL CHATCALC TESTS PASSED');
