@@ -347,6 +347,7 @@
     ]));
     grid.appendChild(createField('ec-cs-amb', 'Ambient Temp (C)', 'number', 35));
     grid.appendChild(createField('ec-cs-circ', 'Grouping Circuits', 'number', 1));
+    grid.appendChild(createField('ec-cs-par', 'Cables per phase', 'number', 1));
     grid.appendChild(createField('ec-cs-len', 'Length (m) - optional', 'number', 50));
     grid.appendChild(createField('ec-cs-maxvd', 'Max Voltage Drop (%)', 'number', 3));
     body.appendChild(grid);
@@ -374,6 +375,7 @@
           method: val('ec-cs-method'),
           ambientC: numVal('ec-cs-amb'),
           circuits: numVal('ec-cs-circ'),
+          parallel: numVal('ec-cs-par'),
           spacing: val('ec-cs-sp'),
           ductCable: val('ec-cs-dc'),
           lengthM: numVal('ec-cs-len'),
@@ -505,7 +507,7 @@
       var table = el('table', 'ec-table');
       var thead = document.createElement('thead');
       var hr = document.createElement('tr');
-      ['الجدول', 'الوصف', 'الحالة', 'المصدر'].forEach(function (h) {
+      ['Table', 'Description', 'Status', 'Source'].forEach(function (h) {
         hr.appendChild(el('th', null, h));
       });
       thead.appendChild(hr);
@@ -518,13 +520,13 @@
           hasPlaceholder = true;
         }
         var tr = document.createElement('tr');
-        tr.appendChild(el('td', null, meta.key || k));
-        tr.appendChild(el('td', null, meta.title || '-'));
-        var stTd = document.createElement('td');
+        var c1 = el('td', null, meta.key || k); c1.setAttribute('data-label', 'Table'); tr.appendChild(c1);
+        var c2 = el('td', null, meta.title || '-'); c2.setAttribute('data-label', 'Description'); tr.appendChild(c2);
+        var stTd = document.createElement('td'); stTd.setAttribute('data-label', 'Status');
         var badgeClass = (!isOkStatus(meta.status)) ? 'ec-badge ec-badge-warn' : 'ec-badge ec-badge-ok';
         stTd.appendChild(el('span', badgeClass, meta.status || 'unknown'));
         tr.appendChild(stTd);
-        tr.appendChild(el('td', null, meta.source || '-'));
+        var c4 = el('td', null, meta.source || '-'); c4.setAttribute('data-label', 'Source'); tr.appendChild(c4);
         tbody.appendChild(tr);
       });
       table.appendChild(tbody);
