@@ -32,8 +32,13 @@
     o += '</div></div>';
     if ((sh.kpis || []).length) {
       o += '<div class="cs-h">Results &middot; النتائج</div><div class="cs-kpis">';
-      sh.kpis.forEach(function (k) { o += '<div class="cs-kpi' + (k.bad ? ' bad' : '') + '"><div class="cs-kv" dir="ltr">' + esc(k.v) + '<span class="cs-ku">' + esc(k.u || '') + '</span></div><div class="cs-kl">' + esc(k.l) + '</div></div>'; });
+      sh.kpis.forEach(function (k) { o += '<div class="cs-kpi' + (k.bad ? ' bad' : '') + '"><div class="cs-kv" dir="ltr">' + esc(k.v) + '<span class="cs-ku">' + esc(k.u || '') + '</span></div><div class="cs-kl">' + esc(k.l) + '</div>' + (k.how ? '<div class="cs-kh" dir="auto">' + esc(k.how) + '</div>' : '') + '</div>'; });
       o += '</div>';
+    }
+    if (sh.howto) o += '<div class="cs-box basis"><div class="cs-bh">How to read this sheet</div><ul><li dir="auto">' + esc(sh.howto) + '</li></ul></div>';
+    if ((sh.assumptionRows || []).length) {
+      o += '<div class="cs-h">Assumptions and sources</div>';
+      sh.assumptionRows.forEach(function (x) { o += '<div class="cs-card"><div class="cs-ch" dir="auto">' + esc(x.item) + ' <span class="cs-tag t-' + esc(String(x.tag || '').replace(/[^A-Za-z]/g, '')) + '">' + esc(x.tag || '') + '</span></div><div class="cs-grid"><div class="cs-c"><span class="cs-cl">Value</span><span class="cs-cv" dir="auto">' + esc(x.value) + '</span></div><div class="cs-c"><span class="cs-cl">Source / note</span><span class="cs-cv" dir="auto">' + esc(x.source || '') + '</span></div></div></div>'; });
     }
     (sh.sections || []).forEach(function (s) {
       if (s.type === 'cards') {
@@ -94,6 +99,7 @@
     var blocks = [];
     var head = (sh.kpis || []).map(function (k) { return k.l + ': ' + k.v + ' ' + (k.u || ''); }).join('   |   ');
     blocks.push({ type: 'summary', text: head || sh.title, ok: sh.ok });
+    if (sh.howto) blocks.push({ type: 'text', heading: 'How to read this sheet', text: sh.howto });
     blocks.push({ type: 'kv', heading: 'Title block', rows: (sh.meta || []).map(function (m) { return [m[0], String(m[1])]; }) });
     (sh.sections || []).forEach(function (s) {
       var h = s.title;
@@ -108,6 +114,7 @@
         else if ((s.items || []).length) blocks.push({ type: 'warnings', heading: h, items: s.items });
       }
     });
+    if ((sh.assumptionRows || []).length) blocks.push({ type: 'table', heading: 'Assumptions and sources', columns: ['Item', 'Value', 'Source / note', 'Type'], rows: sh.assumptionRows.map(function (x) { return [x.item, String(x.value), x.source || '', x.tag || '']; }), widths: [0.28, 0.16, 0.42, 0.14], fontSize: 8 });
     return { title: sh.title, subtitle: sh.edition || 'Deterministic calculation sheet', blocks: blocks, signature: true, fileBase: sh.title };
   }
 
@@ -117,43 +124,99 @@
   function num(v) { var q = pn(v); return q && !q.u ? q.n : null; }
   function fmtOf(q) { var base = q.dp ? '#,##0.' + new Array(q.dp + 1).join('0') : '#,##0'; return q.u ? base + ' "' + q.u + '"' : base; }
   function ncell(v, st) { var q = pn(v); if (!q) return Object.assign({ v: String(v) }, { s: st }); return { v: q.n, s: Object.assign({}, st, { fmt: fmtOf(q) }) }; }
-  function book(sh) {
-    sh = numbered(sh);
-    var GOLD = 'F6DD8C', BLUE = '526D94', GREY = 'D9D9D9', GREEN = 'E2EFDA', PINK = 'FCE4E4', WH = 'FFFFFF';
-    var rows = [], merges = [], heights = {}, ncol = 5, r;
-    (sh.sections || []).forEach(function (s) { if (s.type === 'cards' && s.rows[0]) ncol = Math.max(ncol, s.rows[0].cells.length + 1); if (s.type === 'steps') ncol = Math.max(ncol, 4); });
-    function put(row, cols) { rows[row] = cols; }
-    function bar(text, bg, color, sz, ht) { var a = [{ v: text, s: { b: 1, sz: sz, color: color, bg: bg, h: 'center', border: 1 } }]; for (var i = 1; i < ncol; i++) a.push({ v: '', s: { bg: bg, border: 1 } }); r = rows.length; put(r, a); merges.push('A' + (r + 1) + ':' + EngXlsx.colName(ncol - 1) + (r + 1)); heights[r] = ht; }
-    function band(text) { bar(text, BLUE, WH, 12, 22); }
-    bar(sh.title, GOLD, '3A3A3A', 16, 30);
-    bar((sh.edition || 'Deterministic calculation sheet') + '  |  Ramz', BLUE, WH, 11, 20);
-    (sh.meta || []).forEach(function (m) { r = rows.length; var a = [{ v: m[0], s: { b: 1, bg: GREY, border: 1 } }, { v: String(m[1]), s: { border: 1, h: 'left' } }]; for (var i = 2; i < ncol; i++) a.push({ v: '', s: { border: 1 } }); put(r, a); merges.push('B' + (r + 1) + ':' + EngXlsx.colName(ncol - 1) + (r + 1)); });
+  var GOLD = 'F6DD8C', BLUE = '526D94', NAVY = '1F3864', GREY = 'D9D9D9', GREEN = 'E2EFDA', PINK = 'FCE4E4', WH = 'FFFFFF', YEL = 'FFF2CC';
+  function SB(ncol) {
+    var b = { rows: [], merges: [], heights: {}, ncol: ncol };
+    b.put = function (cols) { var r = b.rows.length; b.rows.push(cols); return r; };
+    b.pad = function (a, from, st) { for (var i = from; i < ncol; i++) a.push({ v: '', s: st || { border: 1 } }); return a; };
+    b.merge = function (r, c1, c2) { b.merges.push(EngXlsx.colName(c1) + (r + 1) + ':' + EngXlsx.colName(c2) + (r + 1)); };
+    b.bar = function (text, bg, color, sz, ht) { var a = [{ v: text, s: { b: 1, sz: sz, color: color, bg: bg, h: 'center', v: 'center', border: 1, wrap: 1 } }]; b.pad(a, 1, { bg: bg, border: 1 }); var r = b.put(a); b.merge(r, 0, ncol - 1); b.heights[r] = ht; };
+    b.band = function (text) { b.bar(text, BLUE, WH, 12, 22); };
+    b.gap = function () { b.rows.push(null); };
+    b.head = function (labels, nopad) { var a = labels.map(function (l) { return { v: l, s: { b: 1, color: WH, bg: NAVY, border: 1, h: 'center', v: 'center', wrap: 1 } }; }); if (!nopad) b.pad(a, labels.length, { bg: NAVY, border: 1 }); var r = b.put(a); b.heights[r] = 30; return r; };
+    b.note = function (t, bg, italic) { var a = [{ v: String(t), s: { wrap: 1, border: 1, bg: bg || 'F2F2F2', v: 'top', i: italic ? 1 : 0 } }]; b.pad(a, 1, { border: 1, bg: bg || 'F2F2F2' }); var r = b.put(a); b.merge(r, 0, ncol - 1); b.heights[r] = Math.max(20, Math.ceil(String(t).length / (ncol > 4 ? 95 : 105)) * 17); };
+    b.sign = function () { b.gap(); b.band('SIGN-OFF'); var h = ['Prepared', 'Checked', 'Approved'].map(function (l) { return { v: l + ':  name / signature / date', s: { border: 1, b: 1, bg: GREY, wrap: 1 } }; }); var r = b.put(ncol === 4 ? [h[0], h[1], { v: '', s: { border: 1, bg: GREY } }, h[2]] : h); if (ncol === 4) b.merge(r, 1, 2); b.heights[r] = 24; r = b.put(ncol === 4 ? [{ v: '', s: { border: 1 } }, { v: '', s: { border: 1 } }, { v: '', s: { border: 1 } }, { v: '', s: { border: 1 } }] : [{ v: '', s: { border: 1 } }, { v: '', s: { border: 1 } }, { v: '', s: { border: 1 } }]); if (ncol === 4) b.merge(r, 1, 2); b.heights[r] = 44; };
+    return b;
+  }
+  function stepFor(sh, k) {
+    var out = ''; (sh.sections || []).forEach(function (s) { if (s.type !== 'steps' || out) return; (s.rows || []).forEach(function (x) { if (!out && x.result && String(k.v) && String(x.result).indexOf(String(k.v)) >= 0 && x.formula) out = x.formula; }); });
+    return out;
+  }
+  function summarySheet(sh) {
+    var b = SB(4), r;
+    b.bar(sh.title, GOLD, '3A3A3A', 16, 30);
+    b.bar((sh.edition || 'Deterministic calculation sheet') + '  |  Ramz', BLUE, WH, 11, 20);
+    (sh.meta || []).forEach(function (m) { var a = [{ v: m[0], s: { b: 1, bg: GREY, border: 1 } }, { v: String(m[1]), s: { border: 1, h: 'left', wrap: 1 } }]; b.pad(a, 2); r = b.put(a); b.merge(r, 1, 3); });
     if ((sh.kpis || []).length) {
-      rows.push(null); band('RESULTS SUMMARY');
-      sh.kpis.forEach(function (k) { r = rows.length; var n = num(k.v); var a = [{ v: k.l, s: { b: 1, bg: GREEN, border: 1 } }, (function () { var q = pn(k.v); return q ? { v: q.n, s: { b: 1, sz: 13, bg: k.bad ? PINK : 'FFF2CC', border: 1, h: 'center', fmt: fmtOf(q) } } : { v: String(k.v), s: { b: 1, sz: 13, bg: 'FFF2CC', border: 1, h: 'center' } }; })(), { v: k.u || '', s: { border: 1, h: 'center' } }]; for (var i = 3; i < ncol; i++) a.push({ v: '', s: { border: 1 } }); put(r, a); });
+      b.gap(); b.band('SUMMARY OF RESULTS'); b.head(['Item', 'Value', 'Unit', 'How it is calculated']);
+      sh.kpis.forEach(function (k) {
+        var q = pn(k.v), how = k.how || stepFor(sh, k) || '';
+        b.put([{ v: k.l, s: { b: 1, bg: GREEN, border: 1, wrap: 1, v: 'center' } }, q ? { v: q.n, s: { b: 1, sz: 13, bg: k.bad ? PINK : YEL, border: 1, h: 'center', v: 'center', fmt: fmtOf(q) } } : { v: String(k.v), s: { b: 1, sz: 13, bg: YEL, border: 1, h: 'center', v: 'center' } }, { v: k.u || '', s: { border: 1, h: 'center', v: 'center' } }, { v: how, s: { border: 1, wrap: 1, i: 1, color: '595959', v: 'center' } }]);
+        b.heights[b.rows.length - 1] = Math.max(24, Math.ceil(how.length / 75) * 17);
+      });
+    }
+    if (sh.howto) { b.gap(); b.band('HOW TO READ THIS SHEET'); b.note(sh.howto, 'F2F2F2', true); }
+    (sh.sections || []).forEach(function (s) {
+      if (s.type !== 'cards' || !/^Per floor/i.test(s.title) || !s.rows.length || s.rows[0].cells.length > 3) return;
+      b.gap(); b.band('PER FLOOR'); var labels = s.rows[0].cells.map(function (c) { return c[0]; }); b.head(['Floor'].concat(labels));
+      var first = b.rows.length;
+      s.rows.forEach(function (x) { var a = [{ v: x.head, s: { border: 1, bg: GREEN, wrap: 1 } }]; x.cells.forEach(function (c) { a.push(ncell(c[1], { border: 1, h: 'center' })); }); b.pad(a, a.length); b.put(a); });
+      var last = b.rows.length, t = [{ v: 'Total', s: { b: 1, bg: 'FFC000', border: 1 } }];
+      s.rows[0].cells.forEach(function (c, ci) { var q = pn(c[1]), cc = q ? ncell(c[1], { b: 1, bg: 'FFC000', border: 1, h: 'center' }) : { v: '', s: { bg: 'FFC000', border: 1 } }; if (q) { var L = EngXlsx.colName(ci + 1); cc.f = 'SUM(' + L + (first + 1) + ':' + L + last + ')'; cc.v = s.rows.reduce(function (a, y) { var z = pn(y.cells[ci][1]); return a + (z ? z.n : 0); }, 0); } t.push(cc); });
+      b.pad(t, t.length, { bg: 'FFC000', border: 1 }); b.put(t);
+    });
+    if (sh.check) { b.gap(); var a = [{ v: 'Check', s: { b: 1, bg: GREY, border: 1 } }, { v: sh.check.text, s: { b: 1, border: 1, bg: sh.check.ok === false ? PINK : GREEN, wrap: 1 } }]; b.pad(a, 2); r = b.put(a); b.merge(r, 1, 3); }
+    b.sign();
+    return { name: 'Summary', rows: b.rows, merges: b.merges, heights: b.heights, cols: [44, 20, 12, 78], freeze: 2, portrait: false };
+  }
+  function assumptionsSheet(sh) {
+    var b = SB(4);
+    b.bar('Assumptions and sources  |  ' + sh.title, GOLD, '3A3A3A', 14, 28);
+    var T = { 'User-entered': 'DDEBF7', 'Code': GREEN, 'Assumption': YEL, 'Open': PINK };
+    if ((sh.assumptionRows || []).length) {
+      b.gap(); b.band('INPUTS, FACTORS AND SOURCES'); b.head(['Item', 'Value', 'Source / note', 'Type']);
+      sh.assumptionRows.forEach(function (x) {
+        var q = pn(x.value), vc = q && !q.u ? { v: q.n, s: { border: 1, h: 'center', v: 'center', b: 1, fmt: fmtOf(q) } } : { v: String(x.value), s: { border: 1, h: 'center', v: 'center', b: 1, wrap: 1 } };
+        b.put([{ v: x.item, s: { border: 1, wrap: 1, v: 'center' } }, vc, { v: x.source || '', s: { border: 1, wrap: 1, i: 1, color: '404040', v: 'center' } }, { v: x.tag || '', s: { border: 1, h: 'center', v: 'center', bg: T[x.tag] || WH, b: 1 } }]);
+        b.heights[b.rows.length - 1] = Math.max(24, Math.ceil(String(x.source || '').length / 75) * 17, Math.ceil(String(x.item).length / 40) * 17);
+      });
     }
     (sh.sections || []).forEach(function (s) {
-      rows.push(null); band(s.title.replace(/\s*\u00b7.*$/, '').toUpperCase());
+      if (s.type !== 'box') return;
+      b.gap(); b.band(s.title.replace(/\s*\u00b7.*$/, '').toUpperCase());
+      (s.items || []).forEach(function (t) { b.note(t, s.kind === 'warn' || s.kind === 'open' || s.kind === 'question' ? YEL : 'F2F2F2'); });
+    });
+    return { name: 'Assumptions', rows: b.rows, merges: b.merges, heights: b.heights, cols: [44, 22, 78, 16], freeze: 1 };
+  }
+  function calcSheet(sh) {
+    var b = SB(5), rows = b.rows, r, ncol;
+    (sh.sections || []).forEach(function (s) { if (s.type === 'cards' && s.rows[0]) b.ncol = Math.max(b.ncol, s.rows[0].cells.length + 1); if (s.type === 'steps') b.ncol = Math.max(b.ncol, 4); });
+    ncol = b.ncol; var merges = b.merges, heights = b.heights;
+    function put(row, cols) { rows[row] = cols; }
+    b.bar(sh.title + ' : calculation', GOLD, '3A3A3A', 16, 30);
+    b.bar((sh.edition || 'Deterministic calculation sheet') + '  |  Ramz', BLUE, WH, 11, 20);
+    (sh.sections || []).forEach(function (s) {
+      if (s.type === 'box') return;
+      b.gap(); b.band(s.title.replace(/\s*\u00b7.*$/, '').toUpperCase());
       if (s.type === 'cards' && s.rows.length) {
         var labels = s.rows[0].cells.map(function (c) { return c[0]; });
-        r = rows.length; var h = [{ v: 'Item', s: { b: 1, bg: GREY, border: 1, h: 'center' } }]; labels.forEach(function (l) { h.push({ v: l, s: { b: 1, bg: GREY, border: 1, h: 'center', wrap: 1 } }); }); while (h.length < ncol) h.push({ v: '', s: { bg: GREY, border: 1 } }); put(r, h); heights[r] = 32;
+        b.head(['Item'].concat(labels), true);
         var firstR = rows.length;
         s.rows.forEach(function (x) { r = rows.length; var t = !!x.total; var a = [{ v: x.head, s: { b: t ? 1 : 0, bg: t ? 'FFC000' : GREEN, border: 1, wrap: 1 } }]; x.cells.forEach(function (c, ci) {
           var st = { b: t ? 1 : 0, bg: t ? 'FFC000' : null, border: 1, h: 'center' }, q = pn(c[1]), cc = ncell(c[1], st);
           if (t && q && r > firstR && s.rows.every(function (y) { var z = pn(y.cells[ci] && y.cells[ci][1]); return y.total || (z && z.u === q.u); })) { var L = EngXlsx.colName(ci + 1); cc.f = 'SUM(' + L + (firstR + 1) + ':' + L + r + ')'; }
-          a.push(cc); }); while (a.length < ncol) a.push({ v: '', s: { border: 1 } }); put(r, a); });
+          a.push(cc); }); put(r, a); heights[r] = Math.max(20, Math.ceil(String(x.head).length / 40) * 17); });
       } else if (s.type === 'steps') {
-        r = rows.length; var hh = ['Step', 'Formula', 'Substitution', 'Result'].map(function (l) { return { v: l, s: { b: 1, bg: GREY, border: 1, h: 'center' } }; }); while (hh.length < ncol) hh.push({ v: '', s: { bg: GREY, border: 1 } }); put(r, hh);
-        s.rows.forEach(function (x) { r = rows.length; var a = [x.step, x.formula || '', x.substitution || '', x.result || ''].map(function (t, i) { return { v: String(t), s: { border: 1, wrap: 1, b: i === 3 ? 1 : 0, bg: i === 3 ? PINK : null, v: 'top' } }; }); while (a.length < ncol) a.push({ v: '', s: { border: 1 } }); put(r, a); heights[r] = Math.max(34, Math.ceil(Math.max(String(x.formula || '').length / 22, String(x.substitution || '').length / 20, String(x.result || '').length / 20, String(x.step || '').length / 30)) * 15); });
-      } else if (s.type === 'box') {
-        (s.items || []).forEach(function (t) { r = rows.length; var a = [{ v: String(t), s: { wrap: 1, border: 1, bg: s.kind === 'warn' || s.kind === 'open' ? 'FFF2CC' : 'F2F2F2', v: 'top' } }]; for (var i = 1; i < ncol; i++) a.push({ v: '', s: { border: 1, bg: s.kind === 'warn' || s.kind === 'open' ? 'FFF2CC' : 'F2F2F2' } }); put(r, a); merges.push('A' + (r + 1) + ':' + EngXlsx.colName(ncol - 1) + (r + 1)); heights[r] = Math.max(20, Math.ceil(String(t).length / 95) * 17); });
+        b.head(['Step', 'Formula', 'Substitution', 'Result'], true);
+        s.rows.forEach(function (x) { r = rows.length; var a = [x.step, x.formula || '', x.substitution || '', x.result || ''].map(function (t, i) { return { v: String(t), s: { border: 1, wrap: 1, b: i === 3 ? 1 : 0, bg: i === 3 ? PINK : null, v: 'top' } }; }); put(r, a); heights[r] = Math.max(34, Math.ceil(Math.max(String(x.formula || '').length / 22, String(x.substitution || '').length / 20, String(x.result || '').length / 20, String(x.step || '').length / 30)) * 15); });
       }
     });
-    rows.push(null); band('SIGN-OFF');
-    r = rows.length; put(r, ['Prepared', 'Checked', 'Approved'].map(function (l) { return { v: l + ':  name / signature / date', s: { border: 1, b: 1, bg: GREY } }; })); heights[r] = 20;
-    r = rows.length; put(r, [{ v: '', s: { border: 1 } }, { v: '', s: { border: 1 } }, { v: '', s: { border: 1 } }]); heights[r] = 44;
-    var cols = [38]; for (var i = 1; i < ncol; i++) cols.push(i === 1 ? 26 : 18);
-    return { sheets: [{ name: 'Calculation Sheet', rows: rows, merges: merges, heights: heights, cols: cols, freeze: 2 }] };
+    var cols = [40]; for (var i = 1; i < ncol; i++) cols.push(i === 1 ? 26 : 18);
+    return { name: 'Calculation', rows: rows, merges: merges, heights: heights, cols: cols, freeze: 2 };
+  }
+  function book(sh) {
+    sh = numbered(sh);
+    return { sheets: [summarySheet(sh), assumptionsSheet(sh), calcSheet(sh)] };
   }
   function xlsx(sh, name) { return window.EngXlsx.download(book(sh), (name || sh.title || 'Ramz-calculation-sheet').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.xlsx'); }
 
