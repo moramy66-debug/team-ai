@@ -146,5 +146,12 @@ has('circuits 0 rejected', [thrw(function () { C.cableSizing(Object.assign({}, w
 has('negative length rejected', [thrw(function () { C.cableSizing(Object.assign({}, wbase, { lengthM: -15, maxVdropPct: 3 })); })], 'Length');
 has('negative max VD rejected', [thrw(function () { C.cableSizing(Object.assign({}, wbase, { lengthM: 15, maxVdropPct: -3 })); })], 'Max Voltage Drop');
 eq('empty circuits still defaults', C.cableSizing(Object.assign({}, wbase, { circuits: undefined })).ok !== false, true);
+var pbase = { phases: 3, voltageV: 400, currentA: 400, powerFactor: 0.9, conductor: 'Cu', insulation: 'XLPE', method: 'air', ambientC: 35, circuits: 1 };
+var p1 = C.cableSizing(pbase), p1b = C.cableSizing(Object.assign({}, pbase, { parallel: 1 })), p2 = C.cableSizing(Object.assign({}, pbase, { parallel: 2 }));
+eq('parallel 1 equals default', p1b.summary, p1.summary);
+eq('parallel 2 per-cable current 200 A', p2.perCableCurrentA, 200);
+eq('parallel 2 picks 70 mm2 (229 A >= 400/(2x0.96)=208.33)', p2.size_mm2, 70);
+eq('parallel 2 Iz = 2 x 229 x 0.96', p2.deratedAmpacityA, 439.68, 0.01);
+has('parallel fractional rejected', [thrw(function () { C.cableSizing(Object.assign({}, pbase, { parallel: 1.5 })); })], 'Cables per phase');
 if (fails) { console.log(fails + ' FAILED'); process.exit(1); }
 console.log('ALL ENG-CALC TESTS PASSED');
