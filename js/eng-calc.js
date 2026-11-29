@@ -297,6 +297,8 @@
     if (isGiven(o.circuits) && !(Number(o.circuits) >= 1)) throw new Error('Number of Circuits غير صالح (' + o.circuits + '): لازم يكون 1 أو أكتر. سيبه فاضي لو دائرة واحدة.');
     if (isGiven(o.lengthM) && !pos(Number(o.lengthM))) throw new Error('Length غير صالح (' + o.lengthM + '): لازم يكون أكبر من صفر. سيبه فاضي لو مش عايز Voltage Drop.');
     if (isGiven(o.maxVdropPct) && !pos(Number(o.maxVdropPct))) throw new Error('Max Voltage Drop % غير صالح (' + o.maxVdropPct + '): لازم يكون أكبر من صفر. سيبه فاضي لو مش عايز Voltage Drop.');
+    var np = 1;
+    if (isGiven(o.parallel)) { np = Number(o.parallel); if (!(np >= 1) || np !== Math.floor(np) || np > 12) throw new Error('Cables per phase غير صالح (' + o.parallel + '): لازم يكون رقم صحيح من 1 إلى 12. سيبه فاضي أو 1 لكابل واحد.'); }
     var ins = String(o.insulation || 'XLPE').toUpperCase(), cond = String(o.conductor || 'Cu');
     var loaded = d.phases === 1 ? 2 : 3;
     var mkey = METHODS[String(o.method || 'air').toLowerCase()] || String(o.method).toUpperCase();
@@ -312,8 +314,10 @@
     var br = pos(o.inA) ? { type: String(o.breakerType || 'MCB').toUpperCase(), rating: o.inA } : pickBreaker(a, o.breakerType || 'any', minIn, used);
     if (!br) throw new Error('مفيش Breaker قياسي مناسب لـ Current ' + f(d.Ib) + ' A.');
     steps.push({ step: 'Breaker المختار In', formula: 'Ib <= In (أقرب قيمة قياسية)', substitution: f(d.Ib) + ' A -> ' + br.type, result: 'In = ' + br.rating + ' A', value: br.rating, unit: 'A' });
-    var izReq = br.rating / ct;
-    steps.push({ step: 'Required Capacity من الجدول', formula: 'Iz_tab >= In / Ct', substitution: br.rating + ' / ' + f(ct, 3), result: f(izReq) + ' A', value: izReq, unit: 'A' });
+    var izReq = br.rating / np / ct;
+    var Ibc = d.Ib / np;
+    if (np > 1) steps.push({ step: 'Cables per phase (user-entered)', formula: 'Ib_cable = Ib / n', substitution: f(d.Ib) + ' / ' + np, result: f(Ibc) + ' A per cable', value: Ibc, unit: 'A' });
+    steps.push({ step: 'Required Capacity من الجدول', formula: np > 1 ? 'Iz_tab >= In / (n x Ct)' : 'Iz_tab >= In / Ct', substitution: np > 1 ? br.rating + ' / (' + np + ' x ' + f(ct, 3) + ')' : br.rating + ' / ' + f(ct, 3), result: f(izReq) + ' A' + (np > 1 ? ' per cable' : ''), value: izReq, unit: 'A' });
     var rows = t.rows.slice().sort(function (p, q) { return p[0] - q[0]; });
     var useVd = pos(o.lengthM) && pos(o.maxVdropPct);
     var chosen = null, vd = null, upsized = false, i, firstOk = null;
@@ -322,7 +326,7 @@
       if (!isNum(tab) || tab < izReq) continue;
       if (!firstOk) firstOk = rows[i];
       if (useVd) {
-        var tmp = voltageDrop({ size_mm2: rows[i][0], currentA: d.Ib, lengthM: o.lengthM, voltageV: d.V, phases: d.phases, conductor: cond, insulation: ins, powerFactor: d.pf, operatingTempC: o.operatingTempC, reactanceOhmKm: o.reactanceOhmKm }, a);
+        var tmp = voltageDrop({ size_mm2: rows[i][0], currentA: Ibc, lengthM: o.lengthM, voltageV: d.V, phases: d.phases, conductor: cond, insulation: ins, powerFactor: d.pf, operatingTempC: o.operatingTempC, reactanceOhmKm: o.reactanceOhmKm }, a);
         if (tmp.vdropPct > o.maxVdropPct) { vd = tmp; continue; }
         vd = tmp;
       }
@@ -338,9 +342,9 @@
       };
     }
     upsized = firstOk && chosen[0] !== firstOk[0];
-    var base = chosen[mc], iz = base * ct;
+    var base = chosen[mc], iz = base * ct * np;
     steps.push({ step: 'اختيار Cross-section', formula: 'Iz_tab >= In / Ct', substitution: tid + ' [' + mkey + '] : ' + base + ' A >= ' + f(izReq) + ' A', result: chosen[0] + ' mm2' + (upsized ? ' (اترفع من ' + firstOk[0] + ' mm2 بسبب Voltage Drop)' : ''), value: chosen[0], unit: 'mm2' });
-    steps.push({ step: 'تحقق Protection', formula: 'Ib <= In <= Iz', substitution: f(d.Ib) + ' <= ' + br.rating + ' <= ' + f(iz) + ' (Iz = ' + base + ' x ' + f(ct, 3) + ')', result: (d.Ib <= br.rating && br.rating <= iz) ? 'متحقق' : 'غير متحقق', value: br.rating <= iz, unit: '' });
+    steps.push({ step: 'تحقق Protection', formula: 'Ib <= In <= Iz', substitution: f(d.Ib) + ' <= ' + br.rating + ' <= ' + f(iz) + ' (Iz = ' + (np > 1 ? np + ' x ' : '') + base + ' x ' + f(ct, 3) + ')', result: (d.Ib <= br.rating && br.rating <= iz) ? 'متحقق' : 'غير متحقق', value: br.rating <= iz, unit: '' });
     if (useVd && vd) {
       steps.push({ step: 'تحقق Voltage Drop', formula: 'dV% <= الحد', substitution: f(vd.vdropPct, 2) + ' % <= ' + o.maxVdropPct + ' %', result: vd.vdropPct <= o.maxVdropPct ? 'متحقق' : 'غير متحقق', value: vd.vdropPct, unit: '%' });
       vd.steps.forEach(function (s) { steps.push({ step: 'Voltage Drop: ' + s.step, formula: s.formula, substitution: s.substitution, result: s.result, value: s.value, unit: s.unit }); });
@@ -349,13 +353,14 @@
     } else if (!useVd) {
       extra.unshift('تنبيه مهم: Voltage Drop لم يتحقق منه (الطول أو الحد الأقصى غير مدخل أو صفر). الاختيار على أساس Ampacity فقط.');
     }
+    if (np > 1) extra.push('Parallel cables: افتراض نفس الطول والمقطع والتركيب لكل الكابلات، والتحميل متساوي. معامل Grouping لم يُزد تلقائيا بسبب الكابلات الإضافية، زد Number of Circuits لو لازم.');
     extra.push('لم تُحسب شروط short-circuit (I2t) ولا طريقة التركيب بالتفصيل. راجع.');
     return {
       compliant: true, size_mm2: chosen[0], baseAmpacityA: base, deratedAmpacityA: r2(iz),
-      designCurrentA: r2(d.Ib), requiredBaseAmpacityA: r2(izReq), factors: { ca: ca, cg: cg, combined: r3(ct) },
+      designCurrentA: r2(d.Ib), parallel: np, perCableCurrentA: r2(Ibc), requiredBaseAmpacityA: r2(izReq), factors: { ca: ca, cg: cg, combined: r3(ct) },
       table: a.meta(tid), vdrop: vd, breaker: { rating_a: br.rating, type: br.type },
       steps: steps, tablesUsed: used, warnings: buildWarnings(used, extra),
-      summary: 'Cross-section: ' + chosen[0] + ' mm2 | Breaker: ' + br.rating + ' A | Iz = ' + f(iz, 1) + ' A | Ib = ' + f(d.Ib, 1) + ' A' + (vd ? ' | dV = ' + f(vd.vdropPct, 2) + ' %' : ' | Voltage Drop غير مفحوص')
+      summary: 'Cross-section: ' + (np > 1 ? np + ' x ' : '') + chosen[0] + ' mm2' + (np > 1 ? ' per phase (' + f(Ibc, 1) + ' A per cable)' : '') + ' | Breaker: ' + br.rating + ' A | Iz = ' + f(iz, 1) + ' A | Ib = ' + f(d.Ib, 1) + ' A' + (vd ? ' | dV = ' + f(vd.vdropPct, 2) + ' %' : ' | Voltage Drop غير مفحوص')
     };
   }
 
