@@ -61,6 +61,7 @@
         { k: 'method', l: 'Installation', t: 'select', opts: ['', 'air', 'ground', 'duct'], hint: 'air' },
         { k: 'ambientC', l: 'Ambient (C)', t: 'number', hint: 'calculator default, see the report' },
         { k: 'circuits', l: 'Circuits grouped together', t: 'number', hint: '1' },
+        { k: 'parallel', l: 'Cables per phase', t: 'number', hint: '1' },
         { k: 'lengthM', l: 'Length (m)', t: 'number', hint: 'blank = voltage drop NOT checked', opt: true },
         { k: 'maxVdropPct', l: 'Max voltage drop (%)', t: 'number', hint: 'blank = voltage drop NOT checked', opt: true }
       ]
@@ -98,7 +99,8 @@
     var q = [];
     if (kind === 'cable' && (vals.lengthM === '' || vals.maxVdropPct === '')) q.push('Length and maximum voltage drop were not both given, so voltage drop was not part of the check.');
     if (blanks.length) q.push('Confirm the defaults listed under Assumptions, or enter your own value and run again.');
-    q.push('Number of parallel cables per phase: not available in this calculator yet.');
+    if (kind === 'cable' && !(Number(res.parallel) > 1)) q.push('Parallel cables: cables per phase is 1 (one cable per phase). Enter 2 or more if you plan parallel cables, and run again.');
+    if (kind !== 'cable') q.push('Number of parallel cables per phase: not available in this calculator yet.');
     var used = res.tablesUsed || [], notes = (res.warnings || []).filter(function (w, i, a) { return a.indexOf(w) === i; });
     return {
       title: S.title, edition: 'Eng Calc (verified tables)', ok: res.compliant === false ? false : undefined,
