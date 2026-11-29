@@ -237,14 +237,23 @@
     var qHost = h.el('div', null); area.appendChild(qHost);
     var go = h.el('button', 'ec-btn', 'Calculate from this file'); go.type = 'button'; area.appendChild(go);
     var out = h.el('div', 'ec-out'); area.appendChild(out);
-    var ans = { cooling: 'undecided', ceil: 'undecided', height: '', rate: '24', special: 'undecided', specialKva: '', supply: 'undecided', meters: '', reserve: '' };
+    var ans = { cooling: 'undecided', ceil: 'undecided', height: '', rate: '24', special: 'undecided', specialKva: '', supply: 'undecided', meters: '', reserve: '', acmode: 'undecided', acrule: 'undecided', floorH: {} };
+    var acBoxes = [], rx2 = null, fx = h.el('div', 'imp-q', '');
+    function syncAc() { acBoxes.forEach(function (e) { e.style.display = ans.acmode === 'B' ? '' : 'none'; }); if (rx2) rx2.style.display = ans.acmode === 'B' ? '' : 'none'; }
+    function floorsList() { var seen = {}, out2 = []; (state.spaces || []).forEach(function (sp) { if (sp.excluded) return; var f = sp.floor || ''; if (!seen[f]) { seen[f] = 1; out2.push(f); } }); return out2; }
+    function renderFloorH() {
+      fx.innerHTML = ''; fx.style.display = ans.ceil === 'above' ? '' : 'none';
+      fx.appendChild(h.el('div', 'imp-q-t', 'Ceiling height per floor (m). Leave a floor empty to use the height above. A floor at 3.5 m or lower gets no extra.'));
+      floorsList().forEach(function (f) { var lab = f || '(no floor name)'; var w = h.el('div', 'imp-q', ''); w.appendChild(h.el('div', 'imp-small', lab)); var i2 = document.createElement('input'); i2.type = 'number'; i2.inputMode = 'decimal'; i2.step = 'any'; i2.className = 'ec-input'; i2.setAttribute('aria-label', 'Ceiling height for ' + lab); i2.value = ans.floorH[f] === undefined ? '' : ans.floorH[f]; i2.addEventListener('input', function () { ans.floorH[f] = i2.value; }); w.appendChild(i2); fx.appendChild(w); });
+    }
+    window.__ramzFloorH = renderFloorH;
 
     function chips(label, key, opts, hint) {
       var g = h.el('div', 'imp-q'); g.appendChild(h.el('div', 'imp-q-t', label));
       var row = h.el('div', 'imp-chips');
       opts.forEach(function (o) {
         var b = h.el('button', 'imp-chip' + (ans[key] === o[0] ? ' on' : ''), o[1]); b.type = 'button'; b.setAttribute('aria-pressed', ans[key] === o[0] ? 'true' : 'false');
-        b.addEventListener('click', function () { ans[key] = o[0]; [].forEach.call(row.children, function (c) { c.classList.remove('on'); c.setAttribute('aria-pressed', 'false'); }); b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); if (key === 'ceil') hx.style.display = o[0] === 'above' ? '' : 'none'; if (key === 'special') sx.style.display = o[0] === 'add' ? '' : 'none'; });
+        b.addEventListener('click', function () { ans[key] = o[0]; [].forEach.call(row.children, function (c) { c.classList.remove('on'); c.setAttribute('aria-pressed', 'false'); }); b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); if (key === 'ceil') { hx.style.display = o[0] === 'above' ? '' : 'none'; renderFloorH(); } if (key === 'acmode') syncAc(); if (key === 'special') sx.style.display = o[0] === 'add' ? '' : 'none'; });
         row.appendChild(b);
       });
       g.appendChild(row); if (hint) g.appendChild(h.el('div', 'ec-note', hint)); return g;
@@ -260,7 +269,10 @@
       qHost.appendChild(h.el('div', 'imp-q-h', 'Key questions (each has a proposed default)'));
       qHost.appendChild(chips('Cooling type', 'cooling', [['undecided', 'Not answered yet (required)'], ['standard', 'Standard'], ['winter', 'Winter-peak'], ['district', 'District cooling']], 'Only the standard density is verified in the app. Other choices are recorded in the report but not applied.'));
       qHost.appendChild(chips('Ceiling height above 3.5 m?', 'ceil', [['undecided', 'Not answered yet (required)'], ['not_above', 'No'], ['above', 'Yes']]));
-      hx.innerHTML = ''; numInput(hx, 'Ceiling height (m)', 'height'); hx.style.display = ans.ceil === 'above' ? '' : 'none'; qHost.appendChild(hx);
+      hx.innerHTML = ''; numInput(hx, 'Ceiling height for all floors (m), or fill each floor below', 'height'); hx.style.display = ans.ceil === 'above' ? '' : 'none'; qHost.appendChild(hx);
+      renderFloorH(); qHost.appendChild(fx);
+      qHost.appendChild(chips('AC in the estimate (REQUIRED)', 'acmode', [['undecided', 'Not answered yet (required)'], ['A', 'A: AC included in the code density'], ['B', 'B: central AC entered by me']], 'Scenario B needs_review: unit-AC shares come from your workbook, not from the standard. Type the central AC kVA on each group card.'));
+      rx2 = h.el('div', null, ''); rx2.appendChild(chips('Scenario B rule: AC entered below the code minimum is ignored', 'acrule', [['undecided', 'Not answered yet (required)'], ['yes', 'Yes (use the larger)'], ['no', 'No (use my AC as entered)']], 'The code states this rule for C1/C2 only. For C7/C6 it is an extension: your decision.')); qHost.appendChild(rx2); syncAc();
       qHost.appendChild(chips('Special loads (lifts, pumps, central plant, kitchen)', 'special', [['undecided', 'Not answered yet (required)'], ['none', 'None'], ['add', 'Add kVA']]));
       sx.innerHTML = ''; numInput(sx, 'Special loads (kVA)', 'specialKva'); sx.style.display = ans.special === 'add' ? '' : 'none'; qHost.appendChild(sx);
       function quick(host, text, key, val) { var b = h.el('button', 'imp-chip', text); b.type = 'button'; b.addEventListener('click', function () { ans[key] = val; host.querySelector('input').value = val; }); host.appendChild(b); }
@@ -269,7 +281,7 @@
     }
 
     function rebuild() {
-      spaces = [];
+      spaces = []; acBoxes = [];
       usedIdx.forEach(function (k) { spaces = spaces.concat(buildSpaces(state.info[k].d, state.info[k].d.col, state.sheets[k].name)); });
       state.spaces = spaces; tableHost.innerHTML = '';
       var tot = spaces.filter(function (s) { return !s.excluded; }).reduce(function (a, s) { return a + s.area; }, 0);
@@ -278,7 +290,7 @@
       spaces.forEach(function (sp) {
         if (sp.excluded) return;
         var key = (sp.type || sp.name.replace(/[\s\-\u2013_.]*\d+[\s\-\u2013_.\d]*$/, '')).trim() || sp.name, g = gm[key];
-        if (!g) { g = gm[key] = { key: key, spaces: [], area: 0, cat: sp.cat, why: sp.why, proposed: sp.cat, confirmed: false, custDens: '', custDf: '' }; groups.push(g); }
+        if (!g) { g = gm[key] = { key: key, spaces: [], area: 0, cat: sp.cat, why: sp.why, proposed: sp.cat, confirmed: false, custDens: '', custDf: '', acKva: '', acShare: '' }; groups.push(g); }
         g.spaces.push(sp); g.area += sp.area;
         if (g.proposed !== sp.cat) { g.proposed = ''; g.cat = ''; g.why = 'mixed'; }
       });
@@ -313,7 +325,11 @@
         }
         sel.addEventListener('change', function () { g.cat = sel.value; g.confirmed = false; refresh(); });
         btn.addEventListener('click', function () { g.confirmed = !g.confirmed; refresh(); });
-        card.appendChild(sel); card.appendChild(cust); card.appendChild(basis); card.appendChild(btn);
+        var acb = h.el('div', 'imp-cust', ''); acb.appendChild(h.el('div', 'imp-small', 'Scenario B: central AC for this group (all floors together). Empty = 0.'));
+        var ai = document.createElement('input'); ai.type = 'number'; ai.step = 'any'; ai.placeholder = 'Central AC (kVA)'; ai.className = 'ec-input'; ai.setAttribute('aria-label', 'Central AC kVA for ' + g.key); ai.addEventListener('input', function () { g.acKva = ai.value; });
+        var asi = document.createElement('input'); asi.type = 'number'; asi.step = 'any'; asi.placeholder = 'AC share VA/m2 (custom group only)'; asi.className = 'ec-input'; asi.setAttribute('aria-label', 'AC share VA/m2 for ' + g.key); asi.addEventListener('input', function () { g.acShare = asi.value; });
+        acb.appendChild(ai); acb.appendChild(asi); acBoxes.push(acb); acb.style.display = ans.acmode === 'B' ? '' : 'none';
+        card.appendChild(sel); card.appendChild(cust); card.appendChild(basis); card.appendChild(btn); card.appendChild(acb);
         var det = document.createElement('details'); var sm = document.createElement('summary'); sm.textContent = 'Rows in this group'; det.appendChild(sm);
         g.spaces.forEach(function (sp) { det.appendChild(h.el('div', 'imp-small', sp.sheet + ' row ' + sp.src + ': ' + sp.name + ' - ' + round2(sp.area) + ' m2')); });
         card.appendChild(det);
@@ -331,29 +347,34 @@
         var need = []; if (ans.cooling === 'undecided') need.push('Cooling type'); if (ans.ceil === 'undecided') need.push('Ceiling height above 3.5 m?'); if (ans.special === 'undecided') need.push('Special loads');
         if (need.length) { out.appendChild(h.el('div', 'ec-err', 'Answer first (no silent assumptions): ' + need.join(', ') + '.')); return; }
         if (ans.cooling === 'winter' || ans.cooling === 'district') { out.appendChild(h.el('div', 'ec-err', 'Winter-peak / district cooling densities are not verified in the app, so they are not applied. Use the Custom category per group with your own density and demand factor, or choose Standard.')); return; }
-        if (ans.ceil === 'above' && !(Number(ans.height) > 3.5)) { out.appendChild(h.el('div', 'ec-err', 'Enter the ceiling height (more than 3.5 m).')); return; }
+        if (ans.acmode === 'undecided') { out.appendChild(h.el('div', 'ec-err', 'Answer first: AC in the estimate (A or B).')); return; }
+        if (ans.acmode === 'B' && ans.acrule === 'undecided') { out.appendChild(h.el('div', 'ec-err', 'Answer first: the Scenario B rule (Yes or No).')); return; }
+        if (ans.ceil === 'above') {
+          var badF = floorsList().filter(function (f) { var v = ans.floorH[f] !== undefined && ans.floorH[f] !== '' ? Number(ans.floorH[f]) : (ans.height !== '' ? Number(ans.height) : NaN); return !(v > 0); });
+          if (badF.length) { out.appendChild(h.el('div', 'ec-err', 'Enter the ceiling height for: ' + badF.map(function (f) { return f || '(no floor name)'; }).join(', ') + ' (or one height for all floors).')); return; }
+        }
         if (ans.special === 'add' && !(Number(ans.specialKva) > 0)) { out.appendChild(h.el('div', 'ec-err', 'Enter the special loads in kVA.')); return; }
         if (ans.meters === '' || !(nN >= 1) || Math.round(nN) !== nN) { out.appendChild(h.el('div', 'ec-err', 'Answer first: number of meters / units N (a whole number, or tap "One meter").')); return; }
         if (ans.reserve === '' || !(nR >= 0)) { out.appendChild(h.el('div', 'ec-err', 'Answer first: reserve % (tap "No reserve (0%)" or enter your own).')); return; }
         if (unconf.length) { out.appendChild(h.el('div', 'ec-err', 'Confirm the category for every group first. Not confirmed: ' + unconf.map(function (g) { return g.key; }).join(', ') + '.')); return; }
-        gs.forEach(function (g) { g.spaces.forEach(function (sp) { sp.cat = g.cat === 'exclude' ? '' : g.cat; sp.custDens = g.custDens; sp.custDf = g.custDf; sp.touched = true; if (g.cat === 'exclude') sp.excluded = true; }); });
+        gs.forEach(function (g) { g.spaces.forEach(function (sp) { sp.cat = g.cat === 'exclude' ? '' : g.cat; sp.custDens = g.custDens; sp.custDf = g.custDf; sp.gkey = g.key; sp.acKva = g.acKva; sp.acShare = g.acShare; sp.touched = true; if (g.cat === 'exclude') sp.excluded = true; }); });
         var used = state.spaces.filter(function (s) { return !s.excluded; }), bad = used.filter(function (s) { return !s.cat; }), touched = {}, areas = [];
         if (!used.length) { out.appendChild(h.el('div', 'ec-err', 'No included rows.')); return; }
         if (bad.length) { out.appendChild(h.el('div', 'ec-err', 'Choose a category for: ' + bad.map(function (s) { return s.name; }).join(', '))); return; }
         var groups = [], gi = {};
         used.forEach(function (s) {
-          var key = [s.floor, s.cat, s.custDens, s.custDf].join('|'), g = gi[key];
-          if (!g) { g = gi[key] = { floor: s.floor, cat: s.cat, custDens: s.custDens, custDf: s.custDf, area: 0, n: 0, touched: false }; groups.push(g); }
+          var key = [s.floor, s.cat, s.custDens, s.custDf, ans.acmode === 'B' ? s.gkey : ''].join('|'), g = gi[key];
+          if (!g) { g = gi[key] = { floor: s.floor, cat: s.cat, custDens: s.custDens, custDf: s.custDf, gkey: s.gkey, acKva: s.acKva, acShare: s.acShare, area: 0, n: 0, touched: false }; groups.push(g); }
           g.area += s.area; g.n++; if (s.touched) g.touched = true;
         });
         var catName = { C7: 'Offices', C6: 'Restaurant / cafe', custom: 'Custom' };
         groups.forEach(function (g, k) {
           var slot = k + 1; if (g.touched) touched['c' + slot] = true;
-          areas.push({ slot: slot, label: (g.floor ? g.floor + ' / ' : '') + (catName[g.cat] || g.cat) + ' (' + g.n + ' spaces)', category: g.cat, areaM2: round2(g.area), densityVaM2: g.custDens === '' ? undefined : Number(g.custDens), demandFactor: g.custDf === '' ? undefined : Number(g.custDf) });
+          areas.push({ slot: slot, label: (g.floor ? g.floor + ' / ' : '') + (catName[g.cat] || g.cat) + ' (' + g.n + ' spaces)', category: g.cat, areaM2: round2(g.area), densityVaM2: g.custDens === '' ? undefined : Number(g.custDens), demandFactor: g.custDf === '' ? undefined : Number(g.custDf), heightM: (ans.ceil === 'above') ? (ans.floorH[g.floor || ''] !== undefined && ans.floorH[g.floor || ''] !== '' ? Number(ans.floorH[g.floor || '']) : Number(ans.height)) : undefined, acGroup: ans.acmode === 'B' ? g.gkey : undefined, centralAcKva: ans.acmode === 'B' ? (g.acKva === '' || g.acKva == null ? undefined : Number(g.acKva)) : undefined, acShareVaM2: ans.acmode === 'B' && g.cat === 'custom' && g.acShare !== '' && g.acShare != null ? Number(g.acShare) : undefined });
         });
         var res = window.EngLoadEst.calculate({ areas: areas, sensitivity: false, assumptions: {
           touched: touched, cooling: ans.cooling, ceiling: ans.ceil, heightM: ans.height === '' ? undefined : Number(ans.height), rate: ans.rate,
-          special: ans.special, specialKva: ans.specialKva === '' ? undefined : Number(ans.specialKva), supply: (Number(ans.meters) === 1 ? 'single' : 'undecided'),
+          acMode: ans.acmode === 'B' ? 'B' : undefined, acRule: ans.acmode === 'B' ? ans.acrule : undefined, special: ans.special, specialKva: ans.specialKva === '' ? undefined : Number(ans.specialKva), supply: (Number(ans.meters) === 1 ? 'single' : 'undecided'),
           source: 'Areas read from the uploaded file "' + state.fileName + '" (' + used.length + ' spaces grouped by floor and category into ' + groups.length + ' lines; areas summed, no other change), categories confirmed by the user per group (' + gs.filter(function (g) { return g.cat !== 'exclude'; }).map(function (g) { return g.key + ' = ' + g.cat; }).join('; ') + '), code basis SEC DPS-01 Rev-02 Nov 2023 Table 19 pp.26-27 and Table 20 p.29 (secondary copy).' } });
         h.showResult(out, res, 'Load Estimate from file (SEC DPS-01)');
         if (res.ok) { var st = h.el('div', null); h.renderResultActions(out, st); out.appendChild(st); }
@@ -374,7 +395,7 @@
     var sCl = 0, sDl = 0, sA = 0, sN = 0, byFloor = {}, byCat = {}, fo = [], co = [], inputs = [];
     for (i = 0; i < rows.length; i++) {
       var r = rows[i], ln = lines[i] || {}, fl = ln.floor || '-', cc = CAT[r.category] || r.category;
-      inputs.push({ head: fl + ' \u00b7 ' + cc, cells: [['Spaces', String(ln.n || '')], ['Area', n2(r.areaM2) + ' m\u00b2'], ['Density', r.densityVaM2 + ' VA/m\u00b2'], ['Demand factor', String(r.demandFactor)], ['Connected', n2(r.connectedKva) + ' kVA'], ['Demand', n2(r.demandKva) + ' kVA']] });
+      inputs.push({ head: fl + ' \u00b7 ' + cc, cells: [['Spaces', String(ln.n || '')], ['Area', n2(r.areaM2) + ' m\u00b2'], ['Density', r.densityVaM2 + ' VA/m\u00b2'], ['Demand factor', String(r.demandFactor)], ['Connected', n2(r.connectedKva) + ' kVA'], ['Demand', n2(r.demandKva) + ' kVA']].concat(r.ac ? [['Unit AC', n2(r.ac.unit) + ' kVA'], ['AC applied', n2(r.ac.applied) + ' kVA']] : []) });
       sCl += r.connectedKva; sDl += r.demandKva; sA += r.areaM2; sN += (ln.n || 0);
       if (!byFloor[fl]) { byFloor[fl] = { a: 0, cl: 0, dl: 0 }; fo.push(fl); } byFloor[fl].a += r.areaM2; byFloor[fl].cl += r.connectedKva; byFloor[fl].dl += r.demandKva;
       if (!byCat[cc]) { byCat[cc] = { a: 0, cl: 0, dl: 0 }; co.push(cc); } byCat[cc].a += r.areaM2; byCat[cc].cl += r.connectedKva; byCat[cc].dl += r.demandKva;
@@ -402,9 +423,10 @@
     var ue = [], da = [], nt = [];
     (res.warnings || []).forEach(function (w) { if (/oincidence factor|Supply:|Supply points/i.test(w)) return; if (/^User entered:/.test(w)) ue.push('You entered: ' + w.replace(/^User entered:\s*/, '')); else if (/^Default \/ assumption:/.test(w)) da.push('Assumption: ' + w.replace(/^Default \/ assumption:\s*/, '')); else nt.push(w); });
     var q = [];
-    if (ans.ceil !== 'above' && ans.ceil !== 'not_above') q.push('Is any ceiling above 3.5 m? DPS-01 2023 sec 2.4 (as recorded in the app) adds 24 VA/m3 of the volume above 3.5 m. It was NOT applied. Answer the ceiling question and run again. The app takes one height for the whole file, so say the height per floor if they differ.');
+    if (ans.ceil !== 'above' && ans.ceil !== 'not_above') q.push('Is any ceiling above 3.5 m? DPS-01 2023 sec 2.4 (as recorded in the app) adds 24 VA/m3 of the volume above 3.5 m. It was NOT applied. Answer the ceiling question and run again. Enter the height per floor (or one height for all floors).');
     if (ans.cooling !== 'standard') q.push('Cooling type (standard, winter-peak or district cooling): standard density used. Only the standard density is verified in the app table.');
     if (ans.special !== 'none' && ans.special !== 'add') q.push('Special loads (lifts, pumps, central plant, kitchen equipment): none included.');
+    if (ans.acmode === 'B') q.push('Scenario B is needs_review: the unit-AC shares for C7 and C6 come from your workbook, and the minimum-AC rule is stated by the code for C1/C2 only. Please check both against your copy of the standard.');
     q.push('Category sum: adding C7 and C6 results is an assumption. DPS-01 states per-category addition only for combined C1 + C2 buildings (sec 2.4), not for C3 to C29 mixes.');
     if (ans.ceil === 'above') q.push('Ceiling rule: the 24 VA/m3 rule is written for categories C1 and C2 (sec 2.4 p.25). Applying it to C7 / C6 is your decision, not the code. It is also added after the demand factor here (assumption); the code text adds it to the total connected load.');
     if (!nOk) q.push('Number of meters / units N: needed for CF(N) (DPS-01 coincidence step, Diversity = 1 / CF). Not applied until you enter N.');
@@ -418,6 +440,14 @@
     });
     assumptionRows.push({ item: 'Cooling type / density column', value: ans.cooling === 'standard' ? 'Standard (with AC)' : 'Not confirmed', source: ans.cooling === 'standard' ? 'You confirmed. Only the standard density is verified in the app table' : 'Not answered: standard density used', tag: ans.cooling === 'standard' ? 'User-entered' : 'Open' });
     assumptionRows.push({ item: 'Ceiling above 3.5 m', value: ans.ceil === 'above' ? 'Yes' + (ans.height !== '' && ans.height != null ? ', ' + ans.height + ' m' : '') : (ans.ceil === 'not_above' ? 'No' : 'Not answered'), source: ans.ceil === 'above' || ans.ceil === 'not_above' ? 'You entered. Rule 24 VA/m\u00b3 above 3.5 m is written for C1/C2 only (sec 2.4, p.25)' : 'Not answered: rule not applied', tag: ans.ceil === 'above' || ans.ceil === 'not_above' ? 'User-entered' : 'Open' });
+    var floorsTxt = [];
+    (ctx.lines || []).forEach(function (ln) { var f = ln.floor || '-'; if (floorsTxt.some(function (x) { return x.f === f; })) return; var hv = ans.floorH && ans.floorH[ln.floor || ''] !== undefined && ans.floorH[ln.floor || ''] !== '' ? ans.floorH[ln.floor || ''] : ans.height; floorsTxt.push({ f: f, h: hv }); });
+    if (ans.ceil === 'above') floorsTxt.forEach(function (x) { assumptionRows.push({ item: 'Ceiling height: ' + x.f, value: x.h + ' m', source: 'You entered. Extra applies only above 3.5 m, 24 VA/m\u00b3 (code scope C1/C2; C7/C6 is your decision, needs review)', tag: 'User-entered' }); });
+    assumptionRows.push({ item: 'AC in the estimate', value: ans.acmode === 'B' ? 'B: central AC entered by you' : (ans.acmode === 'A' ? 'A: AC included in the code density' : 'Not answered'), source: ans.acmode === 'B' ? 'You chose Scenario B. Needs review: unit-AC shares (C7 104, C6 112 VA/m\u00b2) come from your workbook, not read from the standard by the app' : 'You chose', tag: ans.acmode === 'B' ? 'Assumption' : 'User-entered' });
+    if (ans.acmode === 'B') {
+      assumptionRows.push({ item: 'Rule: AC below the code minimum is ignored', value: ans.acrule === 'yes' ? 'Yes' : 'No', source: 'You entered. The code states it for C1/C2 only, so for C7/C6 it is an extension. Applied per space group (all floors together), not per shop', tag: 'Assumption' });
+      (ctx.gs || []).forEach(function (g) { if (g.cat === 'exclude') return; assumptionRows.push({ item: 'Central AC: ' + g.key, value: (g.acKva === '' || g.acKva == null ? '0' : g.acKva) + ' kVA', source: 'You entered (empty = 0)', tag: 'User-entered' }); });
+    }
     assumptionRows.push({ item: 'Special loads', value: ans.special === 'add' ? (ans.specialKva + ' kVA') : (ans.special === 'none' ? 'None' : 'Not answered'), source: ans.special === 'add' || ans.special === 'none' ? 'You entered' : 'Not answered: none included', tag: ans.special === 'add' || ans.special === 'none' ? 'User-entered' : 'Open' });
     assumptionRows.push({ item: 'Number of meters / units N', value: nOk ? String(N) : 'Not given', source: nOk ? 'You entered' : 'Not given: CF = 1 assumed', tag: nOk ? 'User-entered' : 'Open' });
     assumptionRows.push({ item: 'Coincidence factor CF(N)', value: f3(CF), source: nOk ? (cfr ? cfr.basis : 'DPS-01 sec 3.1 formula') : 'Assumed 1 until N is entered', tag: nOk ? 'Code' : 'Assumption' });
@@ -430,7 +460,7 @@
       howto: '(1) Each line is an area group with a category confirmed by you. (2) Connected load = area x density from the code table. (3) Demand = connected load x demand factor (DF). (4) The spaces do not all peak together, so the total demand is multiplied by CF(N), which depends on the number of meters N you entered. (5) Your reserve % is added last. The result is the CDL used to size the supply. Anything marked Assumption or Open on the Assumptions sheet needs your confirmation.',
       assumptionRows: assumptionRows,
       sections: [
-        { type: 'cards', title: 'Inputs \u00b7 \u0627\u0644\u0645\u062f\u062e\u0644\u0627\u062a (categories confirmed by you)', rows: inputs.concat([{ head: 'Total', total: true, cells: [['Spaces', String(sN)], ['Area', n2(sA) + ' m\u00b2'], ['Density', ''], ['Demand factor', ''], ['Connected', n2(sCl) + ' kVA'], ['Demand', n2(sDl) + ' kVA']] }]) },
+        { type: 'cards', title: 'Inputs \u00b7 \u0627\u0644\u0645\u062f\u062e\u0644\u0627\u062a (categories confirmed by you)', rows: inputs.concat([{ head: 'Total', total: true, cells: [['Spaces', String(sN)], ['Area', n2(sA) + ' m\u00b2'], ['Density', ''], ['Demand factor', ''], ['Connected', n2(sCl) + ' kVA'], ['Demand', n2(sDl) + ' kVA']].concat(rows[0] && rows[0].ac ? [['Unit AC', ''], ['AC applied', '']] : []) }]) },
         { type: 'cards', title: 'Per floor \u00b7 \u0644\u0643\u0644 \u062f\u0648\u0631', rows: fo.map(function (k) { return { head: k, cells: tri(byFloor[k]) }; }) },
         { type: 'cards', title: 'Per category \u00b7 \u0644\u0643\u0644 \u0641\u0626\u0629', rows: co.map(function (k) { return { head: k, cells: tri(byCat[k]) }; }) },
         { type: 'cards', title: 'Totals \u00b7 \u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a', rows: totals },
