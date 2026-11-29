@@ -5,6 +5,8 @@
   function num(x) { return x === undefined || x === null || x === '' ? NaN : Number(x); }
   function r1(x) { return Math.round(x * 10) / 10; }
   function r2(x) { return Math.round(x * 100) / 100; }
+  /* Unit-AC share (VA/m2) = Table 19 'with AC' minus 'without AC (district cooling)'. Taken from the user's workbook (SEC Tables sheet), not read from the standard by Ramz: needs_review. C7 176-72, C6 188-76. */
+  var UNIT_AC = { C7: 104, C6: 112 };
   function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0; }
 
   function calculate(inp, tablesApi) {
@@ -15,6 +17,20 @@
     if (!rowsIn.length) return { ok: false, error: 'ضيف مساحة واحدة على الأقل.' };
     var steps = [], warnings = [], rows = [], tot = { area: 0, cl: 0, dl: 0 }, tot15 = { cl: 0, dl: 0, dl2: 0 }, anyCustom = false, i;
     var sens = t.sensitivity_edition_2015;
+    var A0 = o.assumptions || {}, modeB = A0.acMode === 'B', ruleOn = A0.acRule === 'yes', acInfo = {}, unitOf = [];
+    if (modeB) {
+      if (A0.acRule !== 'yes' && A0.acRule !== 'no') return { ok: false, error: 'Scenario B: اختار القاعدة (Yes أو No) الأول.' };
+      rowsIn.forEach(function (r0, k0) {
+        var c0 = String(r0.category || ''), sh0 = c0 === 'custom' ? num(r0.acShareVaM2) : UNIT_AC[c0], a0 = num(r0.areaM2);
+        if (!(sh0 >= 0) || !isFinite(sh0)) { unitOf[k0] = NaN; return; }
+        unitOf[k0] = a0 * sh0 / 1000;
+        var gid = r0.acGroup || ('row' + k0), g0 = acInfo[gid] || (acInfo[gid] = { M: 0, area: 0, E: 0, seenE: false });
+        g0.M += unitOf[k0]; g0.area += a0;
+        if (r0.centralAcKva !== undefined && r0.centralAcKva !== null && r0.centralAcKva !== '' && !g0.seenE) { g0.E = num(r0.centralAcKva); g0.seenE = true; }
+      });
+      for (var k1 = 0; k1 < rowsIn.length; k1++) if (isNaN(unitOf[k1])) return { ok: false, error: 'Scenario B: الصف ' + (k1 + 1) + ' (' + (rowsIn[k1].category) + ') مفيش له AC share (VA/m2). اكتبه للـ Custom، أو اختار Scenario A.' };
+      Object.keys(acInfo).forEach(function (gid) { var g1 = acInfo[gid]; if (!(g1.E >= 0)) g1.E = 0; g1.applied = ruleOn ? Math.max(g1.E, g1.M) : g1.E; });
+    }
     for (i = 0; i < rowsIn.length; i++) {
       var r = rowsIn[i], cat = String(r.category || ''), area = num(r.areaM2), dens, df, src, name = r.label || cat, row15 = null;
       if (!pos(area)) return { ok: false, error: 'المساحة في الصف ' + (i + 1) + ' غير صالحة (' + r.areaM2 + '): لازم تكون أكبر من صفر.' };
@@ -29,15 +45,26 @@
         name = r.label || tr[1]; dens = tr[2]; df = tr[3]; src = 'DPS-01 (2023) Table 19 / Table 20, code ' + cat;
         if (sens && sens.density[cat]) row15 = sens.density[cat];
       }
-      var cl = area * dens / 1000, dl = cl * df;
+      var cl = area * dens / 1000, dl, acx = null;
+      if (modeB) { var gi0 = acInfo[r.acGroup || ('row' + i)], u0 = unitOf[i], ap = gi0.M > 0 ? gi0.applied * u0 / gi0.M : gi0.applied * area / gi0.area; acx = { unit: u0, applied: ap, entered: gi0.E, minimum: gi0.M, groupApplied: gi0.applied }; cl = cl - u0 + ap; }
+      dl = cl * df;
       tot.area += area; tot.cl += cl; tot.dl += dl;
       if (row15) { var c15 = area * row15 / 1000; tot15.cl += c15; tot15.dl += c15 * sens.demand_factor_candidates[0]; tot15.dl2 += c15 * sens.demand_factor_candidates[1]; } else if (sens) { tot15.skip = true; }
-      rows.push({ label: name, category: cat, areaM2: area, densityVaM2: dens, demandFactor: df, connectedKva: cl, demandKva: dl, basis: src });
+      rows.push({ label: name, category: cat, areaM2: area, densityVaM2: dens, demandFactor: df, connectedKva: cl, demandKva: dl, basis: src, heightM: r.heightM, ac: acx });
+      if (acx) steps.push({ step: name + ' (' + cat + '): Scenario B central AC', formula: 'CL = area x density / 1000 - unit AC + AC applied', substitution: r2(area * dens / 1000) + ' - ' + r2(acx.unit) + ' + ' + r2(acx.applied), result: 'unit AC = ' + r2(acx.unit) + ' kVA (' + (cat === 'custom' ? 'user-entered share' : UNIT_AC[cat] + ' VA/m2, needs_review') + ') | entered (group) = ' + r2(acx.entered) + ' kVA | group AC minimum = ' + r2(acx.minimum) + ' kVA | AC applied (this line) = ' + r2(acx.applied) + ' kVA | CL = ' + r2(cl) + ' kVA' });
       steps.push({ step: name + ' (' + cat + ')', formula: 'CL = area x density / 1000 ; DL = CL x DF', substitution: area + ' x ' + dens + ' / 1000 = ' + r2(cl) + ' kVA ; ' + r2(cl) + ' x ' + df, result: 'CL = ' + r2(cl) + ' kVA | DL = ' + r2(dl) + ' kVA | ' + src, value: dl, unit: 'kVA' });
     }
     steps.push({ step: 'Total', formula: 'sum of rows (demand factor applied once per row, no extra diversity)', substitution: rows.length + ' rows', result: 'CL = ' + r2(tot.cl) + ' kVA | DL = ' + r2(tot.dl) + ' kVA', value: tot.dl, unit: 'kVA' });
     var ch = [], asm = [], A = o.assumptions || {}, extraCl = 0, extraDl = 0;
-    if (A.ceiling === 'above' && pos(num(A.heightM)) && num(A.heightM) > 3.5) {
+    var perFloor = rows.some(function (x) { return pos(num(x.heightM)); });
+    if (A.ceiling === 'above' && perFloor) {
+      var rateF = Number(A.rate) === 30 ? 30 : 24, exF = 0, parts = [];
+      rows.forEach(function (x) { var H = num(x.heightM); if (pos(H) && H > 3.5) { var v = x.areaM2 * (H - 3.5); exF += v; parts.push(r2(x.areaM2) + ' x (' + H + ' - 3.5)'); } });
+      if (!(exF > 0)) return { ok: false, error: 'Ceiling: مفيش دور ارتفاعه أكبر من 3.5 m. اختار "No" أو اكتب الارتفاع الصح لكل دور.' };
+      extraCl = exF * rateF / 1000; extraDl = extraCl;
+      ch.push('Ceiling heights per floor (above 3.5 m only): extra ' + rateF + ' VA/m3 of excess volume = ' + r2(extraCl) + ' kVA, added after the demand factor (same treatment as before; whether the demand factor applies and whether it applies to C7 / C6 are open decisions, needs review).');
+      steps.push({ step: 'Ceiling above 3.5 m (per floor)', formula: 'extra = sum of area x (H - 3.5) x rate / 1000, floors above 3.5 m only', substitution: parts.join(' + ') + ' , x ' + rateF + ' / 1000', result: r2(extraCl) + ' kVA (added, not multiplied by DF: assumption)', value: extraCl, unit: 'kVA' });
+    } else if (A.ceiling === 'above' && pos(num(A.heightM)) && num(A.heightM) > 3.5) {
       var rate = Number(A.rate) === 30 ? 30 : 24, exV = tot.area * (num(A.heightM) - 3.5);
       extraCl = exV * rate / 1000; extraDl = extraCl;
       ch.push('Ceiling height ' + num(A.heightM) + ' m (above 3.5 m): extra ' + rate + ' VA/m3 of excess volume = ' + r2(extraCl) + ' kVA, added after the demand factor (' + (rate === 24 ? 'DPS-01 2023 sec 2.4' : 'SERA Electricity Service Guide 9th ed. (2025)') + ', per the sourced sheet; clause not checked here). One ceiling height is applied to the total area of all rows. Whether the demand factor applies to it is an assumption.');
@@ -46,6 +73,10 @@
       return { ok: false, error: 'Ceiling height لازم يكون أكبر من 3.5 m لما تختار "Yes, above 3.5 m" (القيمة المدخلة: ' + A.heightM + '). اكتب الارتفاع أو اختار "No".' };
     } else if (A.ceiling === 'not_above') ch.push('Ceiling height: not above 3.5 m (no extra load).');
     else asm.push('Ceiling height not chosen: no extra load applied for ceilings over 3.5 m (assumption).');
+    if (modeB) {
+      ch.push('Scenario B (central AC entered by the user): connected load = density load - unit AC + AC applied. Rule "declared AC below the unit-AC minimum is ignored": ' + (ruleOn ? 'ON (AC applied = larger of the entered AC and the minimum)' : 'OFF (AC applied = exactly what was entered)') + '.');
+      asm.push('Scenario B is needs_review: unit-AC shares for C7 (104 VA/m2) and C6 (112 VA/m2) come from the user\'s workbook (Table 19 with-AC minus without-AC), not read from the standard by the app. The code states the minimum-AC rule for C1/C2 only, so using it for C7/C6 is an extension. The minimum is applied per space group (all floors together), not per shop. Ceiling extra is NOT part of the minimum here.');
+    }
     if (A.cooling === 'standard') ch.push('Cooling type: standard (the density in the app table).');
     else if (A.cooling === 'winter' || A.cooling === 'district') asm.push('Cooling type chosen: ' + (A.cooling === 'winter' ? 'winter-peak' : 'district cooling') + '. NOT applied: the app has no verified density for it (reviewer-reported values are unverified), so the standard density is used and the result may be overestimated.');
     else asm.push('Cooling type not decided: standard density assumed (assumption). District cooling or winter-peak would give lower values, but their densities are not verified in the app.');
