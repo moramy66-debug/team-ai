@@ -96,6 +96,7 @@ function routeOrder(A,task){if(A.length<2)return A;var k=taskKind(task),big=estT
 async function runTask(task,_r){
  window.__detFinal=null;window.__detSheet=null;
  if(!(RCK&&RCK.resumed)&&window.EngAreaImport&&window.EngAreaImport.chatFile&&files.some(f=>f.name===window.EngAreaImport.chatFile.name)&&/load|احمال|أحمال|حمل|DPS|kVA|area|مساح|تقدير/i.test(task)){const det=await window.EngAreaImport.chatFlow();if(det){window.__detFinal=det;for(const f of files){if(f.xl)xlCtx={name:f.name,wb:f.wb,text:f.text}}return det}}
+ window.__aiAsk=async function(sys,usr){var A=routeOrder(agents().filter(function(a){return a.id==='groq'||a.id==='groq2'||a.id==='gemini'}),task);for(var i=0;i<A.length;i++){try{return await ask(A[i],sys,usr,true)}catch(e){if(e&&e.name==='AbortError')throw e}}return null};
  if(!(RCK&&RCK.resumed)&&!files.length&&window.EngChatCalc){const d2=await window.EngChatCalc.flow(task);if(d2){window.__detFinal=d2;return d2}}
  const A=routeOrder(agents(),task),N=A.length,lead=A[0],log=[];
  const E=$('effort').value,rounds=E==='3'?3:E==='2'?1:0;
