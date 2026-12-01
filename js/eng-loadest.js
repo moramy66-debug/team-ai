@@ -56,26 +56,27 @@
     }
     steps.push({ step: 'Total', formula: 'sum of rows (demand factor applied once per row, no extra diversity)', substitution: rows.length + ' rows', result: 'CL = ' + r2(tot.cl) + ' kVA | DL = ' + r2(tot.dl) + ' kVA', value: tot.dl, unit: 'kVA' });
     var ch = [], asm = [], A = o.assumptions || {}, extraCl = 0, extraDl = 0;
+    function applyCeil(fn) { rows.forEach(function (x) { var e = fn(x); if (!(e > 0)) return; x.ceilExtraKva = e; x.connectedKva += e; x.demandKva += e * x.demandFactor; extraCl += e; extraDl += e * x.demandFactor; }); }
     var perFloor = rows.some(function (x) { return pos(num(x.heightM)); });
     if (A.ceiling === 'above' && perFloor) {
       var rateF = Number(A.rate) === 30 ? 30 : 24, exF = 0, parts = [];
       rows.forEach(function (x) { var H = num(x.heightM); if (pos(H) && H > 3.5) { var v = x.areaM2 * (H - 3.5); exF += v; parts.push(r2(x.areaM2) + ' x (' + H + ' - 3.5)'); } });
       if (!(exF > 0)) return { ok: false, error: 'Ceiling: مفيش دور ارتفاعه أكبر من 3.5 m. اختار "No" أو اكتب الارتفاع الصح لكل دور.' };
-      extraCl = exF * rateF / 1000; extraDl = extraCl;
-      ch.push('Ceiling heights per floor (above 3.5 m only): extra ' + rateF + ' VA/m3 of excess volume = ' + r2(extraCl) + ' kVA, added after the demand factor (same treatment as before; whether the demand factor applies and whether it applies to C7 / C6 are open decisions, needs review).');
-      steps.push({ step: 'Ceiling above 3.5 m (per floor)', formula: 'extra = sum of area x (H - 3.5) x rate / 1000, floors above 3.5 m only', substitution: parts.join(' + ') + ' , x ' + rateF + ' / 1000', result: r2(extraCl) + ' kVA (added, not multiplied by DF: assumption)', value: extraCl, unit: 'kVA' });
+      applyCeil(function (x) { var H = num(x.heightM); return pos(H) && H > 3.5 ? x.areaM2 * (H - 3.5) * rateF / 1000 : 0; });
+      ch.push('Ceiling heights per floor (above 3.5 m only): extra ' + rateF + ' VA/m3 of excess volume = ' + r2(extraCl) + ' kVA, added to the connected load of its row, then the row demand factor is applied (DPS-01 Rev-02 2023, sec 2.4 p.25, unofficial copy). The code writes this rule for C1 / C2 only; using it for C7 / C6 is an extension you approved (needs review).');
+      steps.push({ step: 'Ceiling above 3.5 m (per floor)', formula: 'extra = sum of area x (H - 3.5) x rate / 1000, floors above 3.5 m only', substitution: parts.join(' + ') + ' , x ' + rateF + ' / 1000', result: r2(extraCl) + ' kVA added to CL, DL gets x row DF = ' + r2(extraDl) + ' kVA', value: extraDl, unit: 'kVA' });
     } else if (A.ceiling === 'above' && pos(num(A.heightM)) && num(A.heightM) > 3.5) {
       var rate = Number(A.rate) === 30 ? 30 : 24, exV = tot.area * (num(A.heightM) - 3.5);
-      extraCl = exV * rate / 1000; extraDl = extraCl;
-      ch.push('Ceiling height ' + num(A.heightM) + ' m (above 3.5 m): extra ' + rate + ' VA/m3 of excess volume = ' + r2(extraCl) + ' kVA, added after the demand factor (' + (rate === 24 ? 'DPS-01 2023 sec 2.4' : 'SERA Electricity Service Guide 9th ed. (2025)') + ', per the sourced sheet; clause not checked here). One ceiling height is applied to the total area of all rows. Whether the demand factor applies to it is an assumption.');
-      steps.push({ step: 'Ceiling above 3.5 m', formula: 'extra = area x (H - 3.5) x rate / 1000', substitution: r2(tot.area) + ' x (' + num(A.heightM) + ' - 3.5) x ' + rate + ' / 1000', result: r2(extraCl) + ' kVA (added, not multiplied by DF: assumption)', value: extraCl, unit: 'kVA' });
+      applyCeil(function (x) { return x.areaM2 * (num(A.heightM) - 3.5) * rate / 1000; });
+      ch.push('Ceiling height ' + num(A.heightM) + ' m (above 3.5 m): extra ' + rate + ' VA/m3 of excess volume = ' + r2(extraCl) + ' kVA, added to the connected load of each row, then the row demand factor is applied (' + (rate === 24 ? 'DPS-01 Rev-02 2023 sec 2.4 p.25, unofficial copy' : 'SERA Electricity Service Guide 9th ed. (2025), not checked here') + '). One ceiling height is applied to all rows. The code writes this rule for C1 / C2 only; using it for C7 / C6 is an extension you approved (needs review).');
+      steps.push({ step: 'Ceiling above 3.5 m', formula: 'extra = area x (H - 3.5) x rate / 1000', substitution: r2(tot.area) + ' x (' + num(A.heightM) + ' - 3.5) x ' + rate + ' / 1000', result: r2(extraCl) + ' kVA added to CL, DL gets x row DF = ' + r2(extraDl) + ' kVA', value: extraDl, unit: 'kVA' });
     } else if (A.ceiling === 'above') {
       return { ok: false, error: 'Ceiling height لازم يكون أكبر من 3.5 m لما تختار "Yes, above 3.5 m" (القيمة المدخلة: ' + A.heightM + '). اكتب الارتفاع أو اختار "No".' };
     } else if (A.ceiling === 'not_above') ch.push('Ceiling height: not above 3.5 m (no extra load).');
     else asm.push('Ceiling height not chosen: no extra load applied for ceilings over 3.5 m (assumption).');
     if (modeB) {
       ch.push('Scenario B (central AC entered by the user): connected load = density load - unit AC + AC applied. Rule "declared AC below the unit-AC minimum is ignored": ' + (ruleOn ? 'ON (AC applied = larger of the entered AC and the minimum)' : 'OFF (AC applied = exactly what was entered)') + '.');
-      asm.push('Scenario B is needs_review: unit-AC shares for C7 (104 VA/m2) and C6 (112 VA/m2) come from the user\'s workbook (Table 19 with-AC minus without-AC), not read from the standard by the app. The code states the minimum-AC rule for C1/C2 only, so using it for C7/C6 is an extension. The minimum is applied per space group (all floors together), not per shop. Ceiling extra is NOT part of the minimum here.');
+      asm.push('Scenario B is needs_review: unit-AC shares for C7 (104 VA/m2) and C6 (112 VA/m2) are derived as Table 19 with-AC minus without-AC (the same relation gives the code\'s 81 and 120 VA/m2 for C1/C2, sec 2.4 p.24, unofficial copy); the code does not state them for C7/C6. The code states the minimum-AC rule for C1/C2 only, so using it for C7/C6 is an extension. The minimum is applied per space group (all floors together), not per shop. Ceiling extra is NOT part of the minimum here.');
     }
     if (A.cooling === 'standard') ch.push('Cooling type: standard (the density in the app table).');
     else if (A.cooling === 'winter' || A.cooling === 'district') asm.push('Cooling type chosen: ' + (A.cooling === 'winter' ? 'winter-peak' : 'district cooling') + '. NOT applied: the app has no verified density for it (reviewer-reported values are unverified), so the standard density is used and the result may be overestimated.');
