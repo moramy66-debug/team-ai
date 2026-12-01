@@ -11,7 +11,7 @@
     t = String(t || '');
     var vd = has(/voltage drop|v\.?\s*drop|هبوط\s*(ال)?(جهد|فولت)/i, t);
     var cabStrong = has(/cable siz|size (the |a )?cable|cable selection|مقطع\s*(ال)?كابل|اختيار\s*(ال)?كابل|حجم\s*(ال)?كابل|اختار\s*(ال)?كابل/i, t);
-    var cab = cabStrong || has(/cable|كابل/i, t);
+    var cab = cabStrong || has(/cable|كابل|كيبل/i, t);
     var brk = has(/breaker|mccb|\bmcb\b|قاطع/i, t);
     if (has(/cable tray|cable ladder|tray siz|size (the |a )?tray|حامل\s*(ال)?كابلات|حوامل\s*(ال)?كابلات|سلم\s*(ال)?كابلات|كابل\s*تراي/i, t)) return 'tray';
     if (has(/generator|gen[\s-]?set|مولد|جينراتور|جنراتور/i, t)) return 'generator';
@@ -154,6 +154,12 @@
   /* regex first (deterministic). When it finds too little, a free model LOCATES the words and code verifies
      them (EngAiExtract). Regex values win on any conflict. Either way the user confirms before anything runs. */
   function flow(task) {
+    var V = window.EngVoice, spoken = !!window.__voiceTask;
+    window.__voiceTask = false;
+    if (spoken && V && detect(V.normalizeSpoken(task))) return V.review(task).then(function (t2) { return t2 ? flowCore(t2) : null; });
+    return flowCore(task);
+  }
+  function flowCore(task) {
     var h = window.EngUI && window.EngUI.helpers;
     if (!h || !window.EngCalc) return Promise.resolve(null);
     var kind = detect(task), P = kind ? parse(task) : null;
