@@ -19,6 +19,9 @@
     var arrangement = inp.arrangement || 'multicore';
     var sparePct = Number(inp.sparePct || 0);
 
+    if (!(count > 0 && count === Math.floor(count)) && count > 0) {
+      return { ok: false, error: 'عدد Cables لازم يكون رقم صحيح (غير كسري).' };
+    }
     if (!(count > 0 && d > 0 && depth > 0 && fillLimitPct > 0 && fillLimitPct <= 100) || sparePct < 0) {
       return { ok: false, error: 'أدخل قيماً موجبة صحيحة لعدد Cables والقطر الخارجي وعمق الحامل ونسبة الملء.' };
     }
