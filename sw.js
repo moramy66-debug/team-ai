@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teamai-v197';
+const CACHE_NAME = 'teamai-v198';
 const CORE_ASSETS = [
   './',
   './index.html',
