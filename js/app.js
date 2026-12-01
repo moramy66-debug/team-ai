@@ -44,7 +44,7 @@ TMPLS.forEach(([n,t])=>{const b=document.createElement('button');b.className='se
  $('mic').onclick=()=>{
   if(rec){rec.stop();return}
   rec=new SR();rec.lang='ar-EG';rec.interimResults=false;rec.continuous=true;
-  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)$('task').value+=($('task').value?' ':'')+e.results[i][0].transcript};
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){$('task').value+=($('task').value?' ':'')+e.results[i][0].transcript;window.__voiceTask=true}};
   const off=()=>{rec=null;$('mic').textContent='Voice'};
   rec.onend=off;rec.onerror=off;
   rec.start();$('mic').textContent='Stop Voice';
