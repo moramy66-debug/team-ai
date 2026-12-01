@@ -4,7 +4,7 @@
    so no number, category, table or clause number can come from model text. */
 (function () {
   'use strict';
-  var SRC_TEXT = 'from your text', SRC_USER = 'you entered', SRC_DEF = 'default (assumption)';
+  var SRC_TEXT = 'from your text', SRC_AI = 'from your text (AI located, code verified)', SRC_USER = 'you entered', SRC_DEF = 'default (assumption)';
 
   function has(re, t) { return re.test(t); }
   function detect(t) {
@@ -118,12 +118,33 @@
   }
   function buildReport(kind, vals, srcs, res) { var sh = buildSheet(kind, vals, srcs, res); sh.md = window.EngSheet.markdown(sh); return sh.md; }
 
+  function countFound(S, P) { return S.fields.filter(function (f) { return P[f.k] !== undefined; }).length; }
+  /* regex first (deterministic). When it finds too little, a free model LOCATES the words and code verifies
+     them (EngAiExtract). Regex values win on any conflict. Either way the user confirms before anything runs. */
   function flow(task) {
-    var kind = detect(task), h = window.EngUI && window.EngUI.helpers, calc = window.EngCalc;
-    if (!kind || !h || !calc) return Promise.resolve(null);
-    var P = parse(task), S = SPECS[kind];
-    var found = S.fields.filter(function (f) { return P[f.k] !== undefined; }).length;
-    if (found < 2) return Promise.resolve(null);
+    var h = window.EngUI && window.EngUI.helpers, calc = window.EngCalc;
+    if (!h || !calc) return Promise.resolve(null);
+    var kind = detect(task), P = kind ? parse(task) : null;
+    if (kind && countFound(SPECS[kind], P) >= 2) return card(task, kind, P);
+    var X = window.EngAiExtract;
+    if (!X || typeof window.__aiAsk !== 'function') return Promise.resolve(null);
+    return X.extract(task, window.__aiAsk).then(function (ai) {
+      if (!ai || !ai.kind) return null;
+      if (ai.kind === 'loadest') return X.loadestFlow(ai);
+      var k = kind || ai.kind; if (!SPECS[k]) return null;
+      var P2 = kind ? P : { src: {} }, S2 = SPECS[k];
+      P2.aiq = P2.aiq || {};
+      S2.fields.forEach(function (f) {
+        if (P2[f.k] !== undefined || ai.values[f.k] === undefined) return;
+        P2[f.k] = ai.values[f.k]; P2.src[f.k] = SRC_AI; P2.aiq[f.k] = ai.quotes[f.k];
+      });
+      P2.aiNotes = ai.rejected.filter(function (r) { return S2.fields.some(function (f) { return f.k === r.k; }); }).map(function (r) { return r.k + (r.quote ? ' ("' + r.quote + '")' : '') + ': ' + X.whyText(r.why); });
+      if (countFound(S2, P2) < 2) return null;
+      return card(task, k, P2);
+    });
+  }
+  function card(task, kind, P) {
+    var h = window.EngUI && window.EngUI.helpers, calc = window.EngCalc, S = SPECS[kind];
     return new Promise(function (resolve, reject) {
       var fc = document.getElementById('finalCard'); if (!fc || !fc.parentNode) { resolve(null); return; }
       var old = document.getElementById('imp-chat-calc'); if (old) old.remove();
@@ -131,10 +152,12 @@
       fc.parentNode.insertBefore(wrap, fc);
       var t = document.createElement('div'); t.className = 'imp-chat-t'; t.textContent = S.title + ': the app read these values from your text. Check each one, fill what is missing, then run. Nothing is calculated before you confirm. The calculator gives the numbers, not the AI.';
       wrap.appendChild(t);
+      var need = document.createElement('div'); need.className = 'imp-small'; need.setAttribute('role', 'status'); wrap.appendChild(need);
+      (P.aiNotes || []).forEach(function (n) { var d = document.createElement('div'); d.className = 'imp-small'; d.textContent = 'اتشال: ' + n; wrap.appendChild(d); });
       var inputs = {}, badges = {}, msg = document.createElement('div'); msg.className = 'ec-err'; msg.style.display = 'none';
       function badge(f) {
         var el = inputs[f.k], v = el.value, b = badges[f.k];
-        if (v !== '' && P[f.k] !== undefined && String(P[f.k]) === v) b.textContent = SRC_TEXT;
+        if (v !== '' && P[f.k] !== undefined && String(P[f.k]) === v) b.textContent = (P.aiq && P.aiq[f.k]) ? SRC_AI + ': "' + P.aiq[f.k] + '"' : SRC_TEXT;
         else if (v !== '') b.textContent = SRC_USER;
         else if (f.req) b.textContent = 'missing (required)';
         else if (f.alt) b.textContent = 'give this or the other one';
@@ -152,10 +175,18 @@
         el.setAttribute('aria-label', f.l);
         var b = document.createElement('div'); b.className = 'imp-small';
         inputs[f.k] = el; badges[f.k] = b;
-        el.addEventListener('input', function () { badge(f); }); el.addEventListener('change', function () { badge(f); });
+        el.addEventListener('input', function () { badge(f); refreshNeed(); }); el.addEventListener('change', function () { badge(f); refreshNeed(); });
         badge(f);
         row.appendChild(lb); row.appendChild(el); row.appendChild(b); wrap.appendChild(row);
       });
+      function refreshNeed() {
+        var miss = [];
+        S.fields.forEach(function (f) { if (f.req && inputs[f.k].value === '') miss.push(f.l); });
+        if (kind === 'cable' && inputs.currentA.value === '' && inputs.powerKW.value === '') miss.push('Design current or Power');
+        S.fields.forEach(function (f) { if (f.hint && !f.opt && !f.req && inputs[f.k].value === '' && !(f.k === 'powerFactor' && kind === 'cable' && inputs.powerKW.value === '')) miss.push(f.l); });
+        need.textContent = miss.length ? 'ناقص عشان نكمل الحساب: ' + miss.join(' | ') : 'كل البيانات المطلوبة موجودة. راجع القيم واضغط Confirm and Run.';
+      }
+      refreshNeed();
       wrap.appendChild(msg);
       var run = document.createElement('button'); run.type = 'button'; run.className = 'ec-btn'; run.textContent = 'Confirm and Run';
       var skip = document.createElement('button'); skip.type = 'button'; skip.className = 'imp-chip'; skip.textContent = 'Skip: let the AI team answer';
@@ -165,7 +196,7 @@
         msg.style.display = 'none';
         var vals = {}, srcs = {}, miss = [];
         S.fields.forEach(function (f) {
-          var v = inputs[f.k].value; vals[f.k] = v; srcs[f.k] = (P[f.k] !== undefined && String(P[f.k]) === v) ? SRC_TEXT : SRC_USER;
+          var v = inputs[f.k].value; vals[f.k] = v; srcs[f.k] = (P[f.k] !== undefined && String(P[f.k]) === v) ? ((P.aiq && P.aiq[f.k]) ? SRC_AI : SRC_TEXT) : SRC_USER;
         });
         S.fields.forEach(function (f) { if (f.req && vals[f.k] === '') miss.push(f.l); });
         if (kind === 'cable' && vals.currentA === '' && vals.powerKW === '') miss.push('Design current or Power');
