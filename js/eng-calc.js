@@ -320,18 +320,21 @@
     steps.push({ step: 'Required Capacity من الجدول', formula: np > 1 ? 'Iz_tab >= In / (n x Ct)' : 'Iz_tab >= In / Ct', substitution: np > 1 ? br.rating + ' / (' + np + ' x ' + f(ct, 3) + ')' : br.rating + ' / ' + f(ct, 3), result: f(izReq) + ' A' + (np > 1 ? ' per cable' : ''), value: izReq, unit: 'A' });
     var rows = t.rows.slice().sort(function (p, q) { return p[0] - q[0]; });
     var useVd = pos(o.lengthM) && pos(o.maxVdropPct);
-    var chosen = null, vd = null, upsized = false, i, firstOk = null;
+    var chosen = null, vd = null, upsized = false, i, firstOk = null, vdSkipped = [];
     for (i = 0; i < rows.length; i++) {
       var tab = rows[i][mc];
       if (!isNum(tab) || tab < izReq) continue;
       if (!firstOk) firstOk = rows[i];
       if (useVd) {
-        var tmp = voltageDrop({ size_mm2: rows[i][0], currentA: Ibc, lengthM: o.lengthM, voltageV: d.V, phases: d.phases, conductor: cond, insulation: ins, powerFactor: d.pf, operatingTempC: o.operatingTempC, reactanceOhmKm: o.reactanceOhmKm }, a);
+        var tmp;
+        try { tmp = voltageDrop({ size_mm2: rows[i][0], currentA: Ibc, lengthM: o.lengthM, voltageV: d.V, phases: d.phases, conductor: cond, insulation: ins, powerFactor: d.pf, operatingTempC: o.operatingTempC, reactanceOhmKm: o.reactanceOhmKm }, a); }
+        catch (e) { if (e && String(e.message).indexOf('Resistance ') === 0) { vdSkipped.push(rows[i][0]); continue; } throw e; }
         if (tmp.vdropPct > o.maxVdropPct) { vd = tmp; continue; }
         vd = tmp;
       }
       chosen = rows[i]; break;
     }
+    if (vdSkipped.length) extra.push('تحذير: Voltage Drop لم يُحسب للمقاطع ' + vdSkipped.join(', ') + ' mm2 (' + cond + ') لأن Resistance غير موجودة في جدول IEC 60228 المتاح، فتم تخطيها ولم تُفترض أي قيمة. المقاسات الأصغر المتخطاة قد تكون كافية فعلياً، راجع بيانات المصنّع.');
     if (!chosen) {
       return {
         compliant: false, size_mm2: null, baseAmpacityA: null, deratedAmpacityA: null,
