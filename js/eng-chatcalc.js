@@ -153,25 +153,36 @@
   function countFound(S, P) { return S.fields.filter(function (f) { return P[f.k] !== undefined; }).length; }
   /* regex first (deterministic). When it finds too little, a free model LOCATES the words and code verifies
      them (EngAiExtract). Regex values win on any conflict. Either way the user confirms before anything runs. */
-  function flow(task) {
+  /* only a task that names a supported calculator reads the attached file; review / summarize tasks are untouched */
+  function wantsCalc(task) { return !!detect(task); }
+  function go(task, files) { return (files && files.length && window.EngFileExtract && wantsCalc(task)) ? fileFlow(task, files) : flowCore(task); }
+  function fileFlow(task, files) {
+    var F = window.EngFileExtract;
+    return F.gather(files).then(function (g) {
+      if (!g.items.length) return null;
+      return F.choose(g.items).then(function (it) { return it ? flowCore(task, { text: F.capText(it.text), file: it.file, label: it.label }) : null; });
+    }, function () { return null; });
+  }
+  function flow(task, files) {
     var V = window.EngVoice, spoken = !!window.__voiceTask;
     window.__voiceTask = false;
-    if (spoken && V && detect(V.normalizeSpoken(task))) return V.review(task).then(function (t2) { return t2 ? flowCore(t2) : null; });
-    return flowCore(task);
+    if (spoken && V && detect(V.normalizeSpoken(task))) return V.review(task).then(function (t2) { return t2 ? go(t2, files) : null; });
+    return go(task, files);
   }
-  function flowCore(task) {
+  function flowCore(task, extra) {
     var h = window.EngUI && window.EngUI.helpers;
     if (!h || !window.EngCalc) return Promise.resolve(null);
     var kind = detect(task), P = kind ? parse(task) : null;
     if (kind && countFound(SPECS[kind], P) >= 2) return card(task, kind, P);
+    var text = extra ? task + '\n\n[FILE: ' + extra.file + ' / ' + extra.label + ']\n' + extra.text : task;
     var X = window.EngAiExtract;
     if (!X || typeof window.__aiAsk !== 'function') return Promise.resolve(null);
-    return X.extract(task, window.__aiAsk).then(function (ai) {
+    return X.extract(text, window.__aiAsk).then(function (ai) {
       if (!ai || !ai.kind) return null;
       if (ai.kind === 'loadest') return X.loadestFlow(ai);
       var k = kind || ai.kind; if (!SPECS[k]) return null;
       var P2 = kind ? P : { src: {} }, S2 = SPECS[k];
-      P2.aiq = P2.aiq || {};
+      P2.aiq = P2.aiq || {}; if (extra) P2.file = extra.file + ' / ' + extra.label;
       S2.fields.forEach(function (f) {
         if (P2[f.k] !== undefined || ai.values[f.k] === undefined) return;
         P2[f.k] = ai.values[f.k]; P2.src[f.k] = SRC_AI; P2.aiq[f.k] = ai.quotes[f.k];
@@ -191,6 +202,7 @@
       fc.parentNode.insertBefore(wrap, fc);
       var t = document.createElement('div'); t.className = 'imp-chat-t'; t.textContent = S.title + ': the app read these values from your text. Check each one, fill what is missing, then run. Nothing is calculated before you confirm. The calculator gives the numbers, not the AI.';
       wrap.appendChild(t);
+      if (P.file) { var fl = document.createElement('div'); fl.className = 'imp-small'; fl.textContent = 'Values read from file: ' + P.file; wrap.appendChild(fl); }
       var need = document.createElement('div'); need.className = 'imp-small'; need.setAttribute('role', 'status'); wrap.appendChild(need);
       (P.aiNotes || []).forEach(function (n) { var d = document.createElement('div'); d.className = 'imp-small'; d.textContent = 'اتشال: ' + n; wrap.appendChild(d); });
       var inputs = {}, badges = {}, msg = document.createElement('div'); msg.className = 'ec-err'; msg.style.display = 'none';
