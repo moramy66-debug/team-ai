@@ -50,6 +50,7 @@ jobs:
           node tools/eng-areaimport-test.js
           node tools/eng-chatcalc-test.js
           node tools/eng-aiextract-test.js
+          node tools/eng-voice-test.js
           node tools/eng-audit-test.js
           node tools/eng-cabletray-test.js
           node tools/eng-isc-test.js
