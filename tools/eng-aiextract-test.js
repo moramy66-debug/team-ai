@@ -41,7 +41,7 @@ var R = [
 R.forEach(function (c) { var r = X.parseField(c[0], c[1]); ok('reject ' + c[0] + ' <' + c[1] + '>', !r.ok && r.why === c[2], JSON.stringify(r)); });
 
 /* 3. validate against the user's text: model JSON is checked, never trusted */
-function V(text, raw) { return X.validate(text, raw); }
+function V(text, raw, fk) { return X.validate(text, raw, fk); }
 (function () {
   var t = 'size the cable 120 A, 3 phase, 400 V, 80 m, copper XLPE, max drop 3%';
   var good = { calc: 'cable', fields: { currentA: { quote: '120 A' }, phases: { quote: '3 phase' }, voltageV: { quote: '400 V' }, lengthM: { quote: '80 m' }, conductor: { quote: 'copper' }, insulation: { quote: 'XLPE' }, maxVdropPct: { quote: '3%' } } };
@@ -124,7 +124,56 @@ for (var i = 0; i < 400; i++) {
 
 /* 7. prompt contains no default values and tells the model not to compute */
 ok('prompt forbids computing', /do NOT calculate/.test(X.buildPrompt()));
-ok('prompt has all calcs', /cable\|vdrop\|breaker\|loadest\|none/.test(X.buildPrompt()));
+ok('prompt has all calcs', /cable\|vdrop\|breaker\|generator\|tray\|loadest\|none/.test(X.buildPrompt()));
+
+
+/* 8. phase 2: generator, tray, detection, corrections path (validate with forced kind) */
+require(path.join(__dirname, '../js/eng-crosscheck.js')); require(path.join(__dirname, '../js/eng-cabletray.js')); require(path.join(__dirname, '../js/eng-generator.js')); require(path.join(__dirname, '../js/eng-chatcalc.js'));
+var CC = window.EngChatCalc;
+[['size a cable tray for 40 cables', 'tray'], ['\u062d\u062c\u0645 \u062d\u0627\u0645\u0644 \u0643\u0627\u0628\u0644\u0627\u062a \u0644\u0640 20 \u0643\u0627\u0628\u0644', 'tray'], ['cable ladder for 12 cables', 'tray'], ['generator for 300 kW', 'generator'], ['\u0627\u062d\u0633\u0628 \u0645\u0648\u0644\u062f \u0644\u062d\u0645\u0644 250 \u0643\u064a\u0644\u0648 \u0648\u0627\u0637', 'generator'], ['genset sizing', 'generator'],
+ ['size the cable for 120 A, 80 m', 'cable'], ['cable on tray 120 A 80 m', 'cable'], ['MCCB for 200 A', 'breaker'], ['voltage drop 95 mm2', 'vdrop'], ['hello', null]].forEach(function (c) { eq('detect <' + c[0] + '>', CC.detect(c[0]), c[1]); });
+var P2 = [
+  ['continuousKw', '300 kW', 300], ['continuousKw', '0.3 MW', 300], ['largestMotorKw', '75 kW', 75], ['pf', 'PF 0.8', 0.8], ['motorPf', '0.88', 0.88], ['deratingFactor', '0.92', 0.92],
+  ['altitudeM', '1500 m', 1500], ['altitudeM', '0 m', 0], ['altitudeM', '1.5 km', 1500], ['ambientTempC', '50 C', 50], ['sparePct', '20%', 20], ['sparePct', '0%', 0], ['xdPct', '18%', 18],
+  ['startMethod', 'star-delta', 'Star-Delta'], ['startMethod', 'DOL', 'DOL'], ['startMethod', 'soft starter', 'Soft-Starter'], ['startMethod', 'VFD', 'VFD'], ['startMethod', '\u0646\u062c\u0645\u0629 \u062f\u0644\u062a\u0627', 'Star-Delta'],
+  ['cableCount', '40 cables', 40], ['cableCount', '\u0664\u0660 \u0643\u0627\u0628\u0644', 40], ['outerDiaMm', '25 mm', 25], ['outerDiaMm', '2.5 cm', 25], ['trayDepthMm', '100 mm', 100], ['trayDepthMm', '10 cm', 100], ['fillLimitPct', '40%', 40],
+  ['arrangement', 'single core', 'single_core'], ['arrangement', 'multicore', 'multicore'], ['arrangement', 'trefoil', 'single_core']
+];
+P2.forEach(function (c) { var r = X.parseField(c[0], c[1]); ok('p2 parse ' + c[0] + ' <' + c[1] + '>', r.ok && (typeof c[2] === 'number' ? Math.abs(r.value - c[2]) < 1e-9 : r.value === c[2]), JSON.stringify(r)); });
+[['continuousKw', '300 kVA', 'kva'], ['continuousKw', '300', 'nounit'], ['largestMotorKw', '100 hp', 'hp'], ['cableCount', '2.5 cables', 'int'], ['cableCount', '0 cables', 'int'], ['outerDiaMm', '25', 'nounit'], ['outerDiaMm', '25 mm2', 'nounit'], ['fillLimitPct', '140%', 'range'], ['startMethod', 'direct on line or star delta', 'multiopt'], ['altitudeM', '1500', 'nounit'], ['deratingFactor', '92', 'pf'], ['pf', '0.8 or 0.9', 'ambiguous']].forEach(function (c) { var r = X.parseField(c[0], c[1]); ok('p2 reject ' + c[0] + ' <' + c[1] + '>', !r.ok && r.why === c[2], JSON.stringify(r)); });
+(function () {
+  var t = 'generator 300 kW, pf 0.8, largest motor 75 kW star-delta, altitude 1500 m, 50 C, spare 20%';
+  var r = V(t, { calc: 'generator', fields: { continuousKw: { quote: '300 kW' }, pf: { quote: 'pf 0.8' }, largestMotorKw: { quote: '75 kW' }, startMethod: { quote: 'star-delta' }, altitudeM: { quote: '1500 m' }, ambientTempC: { quote: '50 C' }, sparePct: { quote: 'spare 20%' } } });
+  eq('gen kind', r.kind, 'generator'); eq('gen kw', r.values.continuousKw, 300); eq('gen pf', r.values.pf, 0.8); eq('gen start', r.values.startMethod, 'Star-Delta'); eq('gen alt', r.values.altitudeM, 1500); eq('gen temp', r.values.ambientTempC, 50); eq('gen spare', r.values.sparePct, 20); eq('gen none rejected', r.rejected.length, 0);
+  var inp = { continuousKw: r.values.continuousKw, pf: r.values.pf, largestMotorKw: r.values.largestMotorKw, startMethod: r.values.startMethod, altitudeM: r.values.altitudeM, ambientTempC: r.values.ambientTempC, sparePct: r.values.sparePct };
+  var g1 = window.EngGenerator.calculate(inp), g2 = window.EngGenerator.calculate({ continuousKw: 300, pf: 0.8, largestMotorKw: 75, startMethod: 'Star-Delta', altitudeM: 1500, ambientTempC: 50, sparePct: 20 });
+  ok('gen e2e runs', g1.ok === true && g1.stdKva > 0); eq('gen e2e same as direct', g1.stdKva, g2.stdKva);
+  // hand check: S_run=300/0.8=375, +20% = 450; derate = (1500-1000)/100 + (50-40)*0.5 = 5 + 5 = 10% -> 0.90; need site >= 450 -> iso = 450/0.9 = 500; start kVA is lower so std >= 500
+  ok('gen hand check std >= 500', g1.stdKva >= 500, 'std ' + g1.stdKva);
+  var t2 = 'tray for 40 cables of 25 mm, depth 100 mm, fill 40%, multicore';
+  var r2 = V(t2, { calc: 'tray', fields: { cableCount: { quote: '40 cables' }, outerDiaMm: { quote: '25 mm' }, trayDepthMm: { quote: '100 mm' }, fillLimitPct: { quote: '40%' }, arrangement: { quote: 'multicore' } } });
+  eq('tray count', r2.values.cableCount, 40); eq('tray dia', r2.values.outerDiaMm, 25);
+  var tr = window.EngCableTray.calculate({ cableCount: 40, outerDiaMm: 25, trayDepthMm: 100, fillLimitPct: 40, arrangement: 'multicore' });
+  var area = 40 * Math.PI * 12.5 * 12.5; // hand: width by area = area / (100 * 0.40)
+  ok('tray e2e runs', tr.ok === true); ok('tray hand check width by area', Math.abs(tr.reqWidthByArea - area / 40) < 1e-6, tr.reqWidthByArea + ' vs ' + area / 40);
+  var rf = V('tray for 2.5 cables of 25 mm', { calc: 'tray', fields: { cableCount: { quote: '2.5 cables' } } }); ok('tray fractional count rejected', rf.values.cableCount === undefined && rf.rejected[0].why === 'int');
+  // forced kind (correction path): model says another calc, forced kind wins, fields checked against forced schema
+  var rc = V('\u063a\u064a\u0651\u0631 \u0627\u0644\u0637\u0648\u0644 \u0644\u0640 80 \u0645\u062a\u0631', { calc: 'none', fields: { lengthM: { quote: '80 \u0645\u062a\u0631' } } }, 'cable'); eq('forced kind length', rc.values.lengthM, 80);
+  var rd = V('change spare to 10%', { calc: 'generator', fields: { cableCount: { quote: '10%' } } }, 'generator'); ok('forced kind schema enforced', rd.values.cableCount === undefined && rd.rejected[0].why === 'unknownfield');
+  ok('forced prompt names the calc', /already chosen: tray/.test(X.buildPrompt('tray')));
+})();
+for (var gi = 0; gi < 300; gi++) {
+  var kw = pick([20, 55, 120, 250, 300, 800]), alt = pick([0, 500, 1200, 2500]), tc = pick([25, 35, 40, 45, 50]), sp = pick([0, 10, 20, 25]);
+  var gtext = 'generator ' + kw + ' kW, altitude ' + alt + ' m, ' + tc + ' C, spare ' + sp + '%, pf 0.8';
+  var gr = V(gtext, { calc: 'generator', fields: { continuousKw: { quote: kw + ' kW' }, altitudeM: { quote: alt + ' m' }, ambientTempC: { quote: tc + ' C' }, sparePct: { quote: sp + '%' }, pf: { quote: 'pf 0.8' } } });
+  ok('p2 gen good ' + gi, gr.values.continuousKw === kw && gr.values.altitudeM === alt && gr.values.ambientTempC === tc && gr.values.sparePct === sp && gr.values.pf === 0.8, JSON.stringify(gr.values));
+  var gh = V(gtext, { calc: 'generator', fields: { continuousKw: { quote: (kw + 5) + ' kW' } } }); ok('p2 gen hostile ' + gi, gh.values.continuousKw === undefined);
+  var cnt = pick([5, 12, 40, 80]), dia = pick([10, 16.5, 25, 32]), ttext = cnt + ' cables, ' + dia + ' mm';
+  var tr2 = V(ttext, { calc: 'tray', fields: { cableCount: { quote: cnt + ' cables' }, outerDiaMm: { quote: dia + ' mm' } } });
+  ok('p2 tray good ' + gi, tr2.values.cableCount === cnt && tr2.values.outerDiaMm === dia, JSON.stringify(tr2.values));
+  var tt = window.EngCableTray.calculate({ cableCount: tr2.values.cableCount, outerDiaMm: tr2.values.outerDiaMm, trayDepthMm: 100, fillLimitPct: 40, arrangement: 'multicore' });
+  ok('p2 tray calc ' + gi, tt.ok === true && Math.abs(tt.reqWidthByArea - cnt * Math.PI * Math.pow(dia / 2, 2) / 40) < 1e-6);
+}
 
 Promise.all(jobs).then(function () {
   eq('async jobs done', done, 9);
