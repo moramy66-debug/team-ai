@@ -13,6 +13,8 @@
     var cabStrong = has(/cable siz|size (the |a )?cable|cable selection|مقطع\s*(ال)?كابل|اختيار\s*(ال)?كابل|حجم\s*(ال)?كابل|اختار\s*(ال)?كابل/i, t);
     var cab = cabStrong || has(/cable|كابل/i, t);
     var brk = has(/breaker|mccb|\bmcb\b|قاطع/i, t);
+    if (has(/cable tray|cable ladder|tray siz|size (the |a )?tray|حامل\s*(ال)?كابلات|حوامل\s*(ال)?كابلات|سلم\s*(ال)?كابلات|كابل\s*تراي/i, t)) return 'tray';
+    if (has(/generator|gen[\s-]?set|مولد|جينراتور|جنراتور/i, t)) return 'generator';
     if (vd && !cabStrong) return 'vdrop';
     if (cab) return 'cable';
     if (brk) return 'breaker';
@@ -66,6 +68,32 @@
         { k: 'maxVdropPct', l: 'Max voltage drop (%)', t: 'number', hint: 'blank = voltage drop NOT checked', opt: true }
       ]
     },
+    tray: {
+      title: 'Cable Tray Sizing', obj: 'EngCableTray', fn: 'calculate',
+      fields: [
+        { k: 'cableCount', l: 'Number of cables', t: 'number', req: true },
+        { k: 'outerDiaMm', l: 'Cable outer diameter (mm)', t: 'number', req: true },
+        { k: 'arrangement', l: 'Arrangement', t: 'select', opts: ['', 'multicore', 'single_core'], hint: 'multicore' },
+        { k: 'trayDepthMm', l: 'Tray depth (mm)', t: 'number', hint: '100 mm' },
+        { k: 'fillLimitPct', l: 'Fill limit (%)', t: 'number', hint: '40 %' },
+        { k: 'sparePct', l: 'Spare space (%)', t: 'number', hint: '0 %' }
+      ]
+    },
+    generator: {
+      title: 'Generator Sizing', obj: 'EngGenerator', fn: 'calculate',
+      fields: [
+        { k: 'continuousKw', l: 'Continuous load (kW)', t: 'number', req: true },
+        { k: 'pf', l: 'Load power factor', t: 'number', hint: '0.8' },
+        { k: 'largestMotorKw', l: 'Largest motor (kW)', t: 'number', hint: 'blank = no motor starting check', opt: true },
+        { k: 'startMethod', l: 'Motor starting method', t: 'select', opts: ['', 'DOL', 'Star-Delta', 'Soft-Starter', 'VFD'], hint: 'DOL (only matters with a motor)', opt: true },
+        { k: 'motorPf', l: 'Motor power factor', t: 'number', hint: 'calculator assumption 0.85, see the report', opt: true },
+        { k: 'altitudeM', l: 'Site altitude (m)', t: 'number', hint: '0 m' },
+        { k: 'ambientTempC', l: 'Ambient temperature (C)', t: 'number', hint: '40 C' },
+        { k: 'sparePct', l: 'Spare / future margin (%)', t: 'number', hint: '0 %' },
+        { k: 'xdPct', l: 'Generator Xd" (%)', t: 'number', hint: 'calculator assumption 15 %, see the report', opt: true },
+        { k: 'deratingFactor', l: 'Derating factor (optional)', t: 'number', hint: 'blank = computed from altitude and temperature', opt: true }
+      ]
+    },
     breaker: {
       title: 'Breaker Selection', fn: 'breakerSelection',
       fields: [
@@ -86,6 +114,10 @@
       else { k.push({ l: 'Cross-section', v: String(res.size_mm2), u: 'mm\u00b2' }); k.push({ l: 'Breaker', v: String(res.breaker && res.breaker.rating_a), u: 'A' }); k.push({ l: 'Derated ampacity Iz', v: String(res.deratedAmpacityA), u: 'A' }); }
       k.push({ l: 'Design current Ib', v: String(res.designCurrentA), u: 'A' });
       if (res.vdrop && res.vdrop.vdropPct !== undefined) k.push({ l: 'Voltage drop', v: String(res.vdrop.vdropPct), u: '%' });
+    } else if (kind === 'tray') {
+      k.push({ l: 'Standard tray width', v: String(res.stdWidthMm), u: 'mm' }); k.push({ l: 'Required width', v: String(Math.round(res.requiredWidthMm * 10) / 10), u: 'mm' }); k.push({ l: 'Actual fill', v: String(Math.round(res.actualFillPct * 10) / 10), u: '%' });
+    } else if (kind === 'generator') {
+      k.push({ l: 'Standard generator', v: String(res.stdKva), u: 'kVA' }); k.push({ l: 'Required after derating', v: String(Math.round(res.requiredIsoKva * 10) / 10), u: 'kVA' }); k.push({ l: 'Voltage dip', v: String(Math.round(res.voltageDipPct * 10) / 10), u: '%' });
     } else if (kind === 'breaker') { k.push({ l: 'Breaker rating', v: String(res.rating_a), u: 'A' }); k.push({ l: 'Type', v: String(res.type), u: '' }); k.push({ l: 'Design current Ib', v: String(res.designCurrentA), u: 'A' }); }
     return k;
   }
@@ -122,8 +154,8 @@
   /* regex first (deterministic). When it finds too little, a free model LOCATES the words and code verifies
      them (EngAiExtract). Regex values win on any conflict. Either way the user confirms before anything runs. */
   function flow(task) {
-    var h = window.EngUI && window.EngUI.helpers, calc = window.EngCalc;
-    if (!h || !calc) return Promise.resolve(null);
+    var h = window.EngUI && window.EngUI.helpers;
+    if (!h || !window.EngCalc) return Promise.resolve(null);
     var kind = detect(task), P = kind ? parse(task) : null;
     if (kind && countFound(SPECS[kind], P) >= 2) return card(task, kind, P);
     var X = window.EngAiExtract;
@@ -144,7 +176,8 @@
     });
   }
   function card(task, kind, P) {
-    var h = window.EngUI && window.EngUI.helpers, calc = window.EngCalc, S = SPECS[kind];
+    var h = window.EngUI && window.EngUI.helpers, S = SPECS[kind], calc = S.obj ? window[S.obj] : window.EngCalc;
+    if (!calc) return Promise.resolve(null);
     return new Promise(function (resolve, reject) {
       var fc = document.getElementById('finalCard'); if (!fc || !fc.parentNode) { resolve(null); return; }
       var old = document.getElementById('imp-chat-calc'); if (old) old.remove();
@@ -188,6 +221,25 @@
       }
       refreshNeed();
       wrap.appendChild(msg);
+      var corr = document.createElement('div'); corr.className = 'imp-row';
+      var cin = document.createElement('input'); cin.type = 'text'; cin.className = 'ec-input'; cin.setAttribute('aria-label', 'Correct a value in words'); cin.placeholder = 'Correct in words, e.g. غيّر الطول لـ 80 متر';
+      var cbtn = document.createElement('button'); cbtn.type = 'button'; cbtn.className = 'imp-chip'; cbtn.textContent = 'Apply correction';
+      var cnote = document.createElement('div'); cnote.className = 'imp-small';
+      cbtn.addEventListener('click', function () {
+        var ct = cin.value.trim(); if (!ct) return; cnote.textContent = '...';
+        var X = window.EngAiExtract, rx = parse(ct), got = {}, quotes = {}, rej = [];
+        S.fields.forEach(function (f) { if (rx[f.k] !== undefined && SPECS[kind].fields.some(function (g) { return g.k === f.k; }) && (kind === 'cable' || kind === 'vdrop' || kind === 'breaker')) got[f.k] = rx[f.k]; });
+        var p = (X && typeof window.__aiAsk === 'function') ? X.extract(ct, window.__aiAsk, kind) : Promise.resolve(null);
+        p.then(function (ai) {
+          if (ai) { S.fields.forEach(function (f) { if (got[f.k] === undefined && ai.values[f.k] !== undefined) { got[f.k] = ai.values[f.k]; quotes[f.k] = ai.quotes[f.k]; } }); rej = ai.rejected || []; }
+          var done = [];
+          S.fields.forEach(function (f) { if (got[f.k] === undefined) return; inputs[f.k].value = String(got[f.k]); badges[f.k].textContent = 'you entered (correction)' + (quotes[f.k] ? ': "' + quotes[f.k] + '"' : ''); done.push(f.l + ' = ' + got[f.k]); });
+          refreshNeed();
+          cnote.textContent = (done.length ? 'اتعدّل: ' + done.join(' | ') + '. راجع القيمة قبل Confirm and Run.' : 'مفيش قيمة واضحة اتفهمت من التصحيح. اكتب القيمة مع الوحدة.') + (rej.length ? ' اتشال: ' + rej.map(function (r) { return r.k + ' ' + X.whyText(r.why); }).join(' | ') : '');
+          if (done.length) cin.value = '';
+        }, function () { cnote.textContent = 'التصحيح اتلغى.'; });
+      });
+      corr.appendChild(cin); corr.appendChild(cbtn); wrap.appendChild(corr); wrap.appendChild(cnote);
       var run = document.createElement('button'); run.type = 'button'; run.className = 'ec-btn'; run.textContent = 'Confirm and Run';
       var skip = document.createElement('button'); skip.type = 'button'; skip.className = 'imp-chip'; skip.textContent = 'Skip: let the AI team answer';
       function end() { try { wrap.remove(); } catch (e) {} }
@@ -210,6 +262,7 @@
         h.ensureTables().then(function () {
           var res;
           try { res = calc[S.fn](inp); } catch (e) { msg.textContent = e && e.message ? e.message : 'Calculation error'; msg.style.display = ''; return; }
+          if (res && res.ok === false) { msg.textContent = res.error || 'Calculation error'; msg.style.display = ''; return; }
           var text; try { var sh = buildSheet(kind, vals, srcs, res); sh.md = window.EngSheet.markdown(sh); window.__detSheet = sh; text = sh.md; } catch (e2) { msg.textContent = 'Report error: ' + e2.message; msg.style.display = ''; return; }
           end(); resolve(text);
         }, function (e) { msg.textContent = (e && e.message) || 'Tables not loaded'; msg.style.display = ''; });
