@@ -213,8 +213,9 @@
      to the normal chat). Abort errors are passed on. */
   function extract(text, askFn, forceKind) {
     if (typeof askFn !== 'function' || !String(text || '').trim()) return Promise.resolve(null);
+    text = String(text).slice(0, 12000);
     var timer, to = new Promise(function (res) { timer = setTimeout(function () { res(null); }, 25000); });
-    var job = Promise.resolve().then(function () { return askFn(buildPrompt(forceKind), 'User message:\n"""\n' + String(text).slice(0, 6000) + '\n"""'); })
+    var job = Promise.resolve().then(function () { return askFn(buildPrompt(forceKind), 'User message:\n"""\n' + text + '\n"""'); })
       .then(function (s) { var j = parseJson(s); return j ? validate(text, j, forceKind) : null; })
       .catch(function (e) { if (e && e.name === 'AbortError') throw e; return null; });
     return Promise.race([job, to]).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
