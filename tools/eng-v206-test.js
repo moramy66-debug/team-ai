@@ -1,0 +1,36 @@
+/* checks for Project Summary storage/export data, Whisper output cleaning, and that the new tabs carry no formulas */
+'use strict';
+const fs = require('fs'), vm = require('vm');
+let fail = 0, n = 0;
+function ok(c, m) { n++; if (!c) { fail++; console.log('FAIL: ' + m); } }
+const store = {};
+const ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+const sb = { window: {}, localStorage: ls, document: { readyState: 'complete', getElementById: () => null, addEventListener() {} }, navigator: {}, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, console };
+sb.window = sb; vm.createContext(sb);
+['js/eng-project.js', 'js/eng-whisper.js'].forEach(f => vm.runInContext(fs.readFileSync(f, 'utf8'), sb, { filename: f }));
+const P = sb.EngProject, W = sb.EngWhisper;
+P.clear();
+P.record('cable', 'Cable sizing', { summary: 'S', steps: [{ step: 'a', formula: 'f', substitution: 's', result: 'r' }], tablesUsed: [{ id: 't1', status: 'verified_secondary', source: 'x' }], warnings: [], ok: true });
+P.record('cable', 'Cable sizing', { summary: 'S2', steps: [], tablesUsed: [{ id: 't1', status: 'from_memory_needs_review' }], ok: true });
+P.recordPending('earthing', 'Earthing & Lightning', [['Soil resistivity (ohm.m)', '100']], ['need source']);
+ok(P.list().length === 2, 'same tab+title replaces the older entry');
+ok(P.list()[0].res.summary === 'S2' || P.list()[1].res.summary === 'S2', 'latest result kept');
+ok(/need review/.test(P.statusText(P.list().find(e => e.kind === 'calc'))), 'unverified table flagged');
+ok(/Source required/.test(P.statusText(P.list().find(e => e.kind === 'pending'))), 'pending flagged');
+const book = P.buildBook();
+ok(book.sheets.length === 3 && book.sheets[0].name === 'Overview', 'workbook has overview plus one sheet per item');
+ok(new Set(book.sheets.map(s => s.name)).size === 3, 'sheet names unique');
+ok(book.sheets.every(s => s.name.length <= 31), 'sheet name length');
+sb.EngPDF = { docFromResult: (t, r) => ({ blocks: [{ type: 'summary', text: r.summary }] }) };
+const doc = P.buildPdfDoc();
+ok(doc.blocks[0].type === 'summary' && doc.blocks.some(b => b.type === 'kv'), 'pdf doc has summary, overview and pending inputs');
+ok(JSON.parse(store['ramz-ec-summary']).length === 2, 'persisted');
+const pr = W.PROMPT;
+ok(W.clean(pr) === '', 'echoed prompt dropped');
+ok(W.clean('  ') === '', 'blank dropped');
+ok(W.clean('كابل XLPE طوله 80 متر') !== '', 'real text kept');
+ok(W.MODEL === 'whisper-large-v3' && W.getPref() === 'whisper', 'default engine whisper, model');
+const nt = fs.readFileSync('js/eng-newtabs.js', 'utf8');
+ok(!/Math\.|numVal|\*\s*[0-9]/.test(nt.replace(/\/\*[\s\S]*?\*\//, '')), 'new tabs contain no arithmetic');
+console.log('eng-v206-test: ' + n + ' checks, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
