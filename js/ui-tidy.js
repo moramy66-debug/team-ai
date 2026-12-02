@@ -188,7 +188,7 @@
     var btns = tmpls.querySelectorAll('button');
     for (var j = 0; j < btns.length; j++) {
       var b = btns[j];
-      var cat = classifyTemplateText(b.textContent);
+      var cat = classifyTemplateText(b.getAttribute('data-key')||b.textContent);
       b.setAttribute('data-ut-category', cat);
       b.style.display = (activeCategory === 'all' || cat === activeCategory) ? '' : 'none';
     }
