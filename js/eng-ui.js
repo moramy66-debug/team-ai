@@ -245,6 +245,7 @@
     (res.steps || []).forEach(function (st) { lines.push(st.step + ' | ' + st.formula + ' | ' + st.substitution + ' | ' + st.result); });
     lastReportText = lines.join('\n');
     lastResult = { title: title, res: res };
+    try { if (window.EngProject) window.EngProject.record(activeTab, title, res); } catch (e) {}
   }
 
   function renderResultActions(container, statusNode, pdfDocFn) {
@@ -548,6 +549,101 @@
     extraTabs.push({ id: id, label: label, render: renderFn });
   }
 
+
+  /* ---- tab model: primary tabs, "More tools", favorites, merged groups (display only; calculators untouched) ---- */
+  var TAB_LABELS = { pfc: 'Power Factor Correction (PFC)', cpc: 'Protective Conductor (CPC)', shortcircuit: 'Short-circuit', cable: 'Cable sizing' };
+  var GROUPS = { cable: ['cable', 'cablecalc'], shortcircuit: ['shortcircuit', 'isc'] };
+  var MODE_LABELS = { cable: 'Cable sizing', cablecalc: 'Direct Formulas', shortcircuit: 'Short-circuit', isc: 'Isc Network' };
+  var PRIMARY = ['cable', 'vdrop', 'breaker', 'shortcircuit', 'loadschedule', 'loadest', 'transformer', 'generator', 'tables', 'submittal', 'summary'];
+  var MORE_ORDER = ['sld', 'cabletray', 'lighting', 'ups', 'pfc', 'cpc', 'earthing', 'firealarm', 'harmonics', 'pulling'];
+  var moreOpen = false;
+  function topOf(id) { for (var g in GROUPS) { if (GROUPS[g].indexOf(id) >= 0) return g; } return id; }
+  function allIds() {
+    var ids = ['cable', 'vdrop', 'breaker', 'tables'].concat(extraTabs.map(function (x) { return x.id; }));
+    return ids;
+  }
+  function labelOf(id) {
+    if (TAB_LABELS[id]) return TAB_LABELS[id];
+    var f = null; extraTabs.forEach(function (x) { if (x.id === id) f = x.label; });
+    if (f) return f;
+    return { vdrop: 'Voltage drop', breaker: 'Breaker', tables: 'Tables' }[id] || id;
+  }
+  function exists(id) { return allIds().indexOf(id) >= 0; }
+  function moreIds() {
+    var hidden = ['isc', 'cablecalc'], list = [];
+    MORE_ORDER.forEach(function (id) { if (exists(id)) list.push(id); });
+    allIds().forEach(function (id) { if (PRIMARY.indexOf(id) < 0 && hidden.indexOf(id) < 0 && list.indexOf(id) < 0) list.push(id); });
+    return list;
+  }
+  function primaryIds() { return PRIMARY.filter(exists); }
+  function readFavs() { try { var a = JSON.parse(localStorage.getItem('ramz-ec-favs') || '[]'); return Array.isArray(a) ? a.filter(exists) : []; } catch (e) { return []; } }
+  function writeFavs(a) { try { localStorage.setItem('ramz-ec-favs', JSON.stringify(a)); } catch (e) {} }
+  function tabBtn(id, extra) {
+    var btn = el('button', 'ec-tab' + (extra ? ' ' + extra : ''), labelOf(id));
+    btn.type = 'button';
+    btn.setAttribute('data-tab', id);
+    if (topOf(activeTab) === id) btn.classList.add('ec-active');
+    btn.addEventListener('click', function () { activeTab = id; renderModalContent(); });
+    return btn;
+  }
+  function renderTabsBar() {
+    var wrap = document.getElementById('ec-tabswrap');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    var favs = readFavs();
+    if (favs.length) {
+      var fr = el('div', 'ec-tabs ec-favrow');
+      fr.appendChild(el('span', 'ec-fav-label', 'Favorites'));
+      favs.forEach(function (id) { fr.appendChild(tabBtn(id, 'ec-fav')); });
+      wrap.appendChild(fr);
+    }
+    var mids = moreIds();
+    if (mids.indexOf(topOf(activeTab)) >= 0) moreOpen = true;
+    if (mids.length) {
+      var mrow = el('div', 'ec-moretoggle');
+      var mb = el('button', 'ec-tab ec-morebtn', 'More tools (' + mids.length + ')' + (moreOpen ? ' \u25B4' : ' \u25BE'));
+      mb.type = 'button';
+      mb.setAttribute('aria-expanded', moreOpen ? 'true' : 'false');
+      mb.addEventListener('click', function () { moreOpen = !moreOpen; renderTabsBar(); });
+      mrow.appendChild(mb);
+      wrap.appendChild(mrow);
+    }
+    var bar = el('div', 'ec-tabs');
+    primaryIds().forEach(function (id) { bar.appendChild(tabBtn(id)); });
+    wrap.appendChild(bar);
+    if (mids.length && moreOpen) {
+      var mr = el('div', 'ec-tabs ec-morerow');
+      mids.forEach(function (id) { mr.appendChild(tabBtn(id)); });
+      wrap.appendChild(mr);
+    }
+  }
+  function buildTabHead(topId) {
+    var head = el('div', 'ec-tabhead');
+    var favs = readFavs(), isFav = favs.indexOf(topId) >= 0;
+    var fb = el('button', 'ec-btn ec-btn-sec ec-favbtn', isFav ? 'Remove from Favorites' : 'Add to Favorites');
+    fb.type = 'button';
+    fb.addEventListener('click', function () {
+      var f = readFavs(), i = f.indexOf(topId);
+      if (i >= 0) f.splice(i, 1); else f.push(topId);
+      writeFavs(f);
+      fb.textContent = f.indexOf(topId) >= 0 ? 'Remove from Favorites' : 'Add to Favorites';
+      renderTabsBar();
+    });
+    head.appendChild(fb);
+    var members = GROUPS[topId];
+    if (members) {
+      var seg = el('div', 'ec-modes');
+      members.filter(exists).forEach(function (m) {
+        var b = el('button', 'ec-btn ec-btn-sec ec-modebtn' + (m === activeTab ? ' ec-active' : ''), MODE_LABELS[m] || labelOf(m));
+        b.type = 'button';
+        b.addEventListener('click', function () { activeTab = m; renderModalContent(); });
+        seg.appendChild(b);
+      });
+      head.appendChild(seg);
+    }
+    return head;
+  }
+
   function renderModalContent() {
     var modal = document.getElementById('ec-modal');
     if (!modal) return;
@@ -555,14 +651,12 @@
     if (!body) return;
     body.innerHTML = '';
 
-    var tabs = modal.querySelectorAll('.ec-tab');
-    tabs.forEach(function (t) {
-      if (t.getAttribute('data-tab') === activeTab) {
-        t.classList.add('ec-active');
-      } else {
-        t.classList.remove('ec-active');
-      }
+    var topId = topOf(activeTab);
+    modal.querySelectorAll('.ec-tabswrap .ec-tab').forEach(function (t) {
+      if (t.getAttribute('data-tab') === topId) t.classList.add('ec-active'); else t.classList.remove('ec-active');
     });
+    renderTabsBar();
+    body.appendChild(buildTabHead(topId));
 
     if (activeTab === 'cable') renderCableTab(body);
     else if (activeTab === 'vdrop') renderVdropTab(body);
@@ -595,23 +689,9 @@
     head.appendChild(closeBtn);
     modal.appendChild(head);
 
-    var tabsBar = el('div', 'ec-tabs');
-    [
-      { id: 'cable', label: 'Cable sizing' },
-      { id: 'vdrop', label: 'Voltage drop' },
-      { id: 'breaker', label: 'Breaker' },
-      { id: 'tables', label: 'Tables' }
-    ].concat(extraTabs.map(function (x) { return { id: x.id, label: x.label }; })).forEach(function (item) {
-      var btn = el('button', 'ec-tab', item.label);
-      btn.type = 'button';
-      btn.setAttribute('data-tab', item.id);
-      btn.addEventListener('click', function () {
-        activeTab = item.id;
-        renderModalContent();
-      });
-      tabsBar.appendChild(btn);
-    });
-    modal.appendChild(tabsBar);
+    var tabsWrap = el('div', 'ec-tabswrap');
+    tabsWrap.id = 'ec-tabswrap';
+    modal.appendChild(tabsWrap);
 
     var body = el('div', null);
     body.id = 'ec-body';
@@ -674,6 +754,9 @@
     registerTab: registerTab,
     helpers: { el: el, createField: createField, val: val, numVal: numVal, showResult: showResult, ensureTables: ensureTables, renderResultActions: renderResultActions },
     closeModal: close,
+    labelOf: labelOf,
+    setTab: function (id) { if (exists(id)) { activeTab = id; if (document.getElementById('ec-modal')) renderModalContent(); } },
+    getTab: function () { return activeTab; },
     init: init
   };
 })();
