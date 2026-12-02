@@ -58,6 +58,7 @@ jobs:
           node tools/eng-audit-test.js
           node tools/eng-cabletray-test.js
           node tools/eng-isc-test.js
+          node tools/eng-v206-test.js
           node tools/eng-cablecalc-test.js
           node tools/eng-transformer-test.js
           node tools/eng-generator-test.js
