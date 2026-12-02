@@ -10,7 +10,7 @@
     if (!a && !l) return '';
     return a >= l && a > 0 ? 'rtl' : 'ltr';
   }
-  var SEL = '.ec-modal .ec-warn,.ec-modal .ec-err,.ec-modal .ec-summary,.ec-modal .ec-cx,.ec-modal .ec-ok,.ec-modal .ec-table td,.ec-modal .ec-table th,.ec-modal li,.ec-modal p,.ec-modal .hint,.imp-chat-flow div,.imp-chat-flow li,.imp-chat-flow p';
+  var SEL = '.ec-modal .ec-warn,.ec-modal .ec-err,.ec-modal .ec-summary,.ec-modal .ec-cx,.ec-modal .ec-ok,.ec-modal .ec-table td,.ec-modal .ec-table th,.ec-modal li,.ec-modal p,.ec-modal .hint,.imp-chat-flow div,.imp-chat-flow li,.imp-chat-flow p,section.card > label,section.card > .hint,section.card > p,.ch span';
   var timer = null, busy = false;
   function apply(root) {
     if (typeof document === 'undefined') return;
@@ -18,7 +18,7 @@
     try {
       var list = (root || document).querySelectorAll(SEL), i, el, d, key;
       for (i = 0; i < list.length; i++) {
-        el = list[i]; if (el.children.length > 8) continue;
+        el = list[i]; if (el.children.length > 8 || el.querySelector('input,select,textarea,button')) continue;
         key = el.textContent; if (el.__adTxt === key) continue; el.__adTxt = key;
         d = dirFor(key); if (d) { el.style.direction = d; el.style.textAlign = 'start'; }
       }
