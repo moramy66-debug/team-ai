@@ -160,7 +160,11 @@
     var F = window.EngFileExtract;
     return F.gather(files).then(function (g) {
       if (!g.items.length) return null;
-      return F.choose(g.items).then(function (it) { return it ? flowCore(task, { text: F.capText(it.text), file: it.file, label: it.label }) : null; });
+      return F.choose(g.items).then(function (it) {
+        if (!it) return null;
+        var rv = it.ocr && window.EngOcr ? window.EngOcr.review(it.ocr, it.file) : Promise.resolve(it.text);
+        return rv.then(function (txt) { return txt ? flowCore(task, { text: F.capText(txt), file: it.file, label: it.label }) : null; });
+      });
     }, function () { return null; });
   }
   function flow(task, files) {
