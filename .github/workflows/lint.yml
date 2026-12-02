@@ -54,6 +54,7 @@ jobs:
           node tools/eng-fileextract-test.js
           node tools/eng-bulk-test.js
           node tools/eng-ocr-test.js
+          node tools/ui-autodir-test.js
           node tools/eng-audit-test.js
           node tools/eng-cabletray-test.js
           node tools/eng-isc-test.js
