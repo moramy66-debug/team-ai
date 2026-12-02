@@ -41,11 +41,13 @@ $('testBtn').onclick=async()=>{cfg=readCfg();LS.set('teamai.cfg',cfg);showWho();
 window.TMPL_LABEL={'راجع إكسيل':'Review Excel','قارن مستندات':'Compare Documents','راجع مخطط':'Review Drawing','ملاحظات اعتماد':'Approval Comments','لخص مستند':'Summarize Document','خطاب رسمي':'Formal Letter','رد على إيميل':'Email Reply','Humanize':'Humanize','إجراء حسابات':'Run Calculations','مراجعة حسابات':'Calculation Review','مراجعة Load Schedule MEP':'Load Schedule Review (MEP)','حسابات مقاس Cables و Voltage Drop':'Cable Size and Voltage Drop','مراجعة تصميم الحريق':'Fire Protection Design Review','مراجعة حسابات التكييف HVAC':'HVAC Calculation Review','مراجعة حسابات إنشائية':'Structural Calculation Review','مراجعة كميات ومقايسة BOQ':'BOQ Quantities Review','ملاحظات اعتماد فني Submittal':'Submittal Technical Approval Comments'};
 TMPLS.forEach(([n,t])=>{const b=document.createElement('button');b.className='sec i-'+({'راجع إكسيل':'table','قارن مستندات':'compare','راجع مخطط':'ruler','ملاحظات اعتماد':'check','لخص مستند':'doc','خطاب رسمي':'mail','رد على إيميل':'reply','Humanize':'pen','مراجعة حسابات':'calc','إجراء حسابات':'table'}[n]||'doc');b.textContent=(window.TMPL_LABEL&&window.TMPL_LABEL[n])||n;b.setAttribute('data-key',n);b.onclick=()=>{setTmpl(n,t,b)};$('tmpls').appendChild(b)});
 {const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR)$('mic').hidden=true;else{let rec=null;
+ if(!SR&&!window.MediaRecorder)$('mic').hidden=true;else{let rec=null;
  $('mic').onclick=()=>{
   if(rec){rec.stop();return}
+  if(window.EngWhisper&&window.EngWhisper.shouldUse()){window.EngWhisper.toggle($('mic'));return}
+  if(!SR){if(window.EngWhisper)window.EngWhisper.badge('Voice: no microphone engine available (add a Groq key in Settings).');return}
   rec=new SR();rec.lang='ar-EG';rec.interimResults=false;rec.continuous=true;
-  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){$('task').value+=($('task').value?' ':'')+e.results[i][0].transcript;window.__voiceTask=true}};
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal){$('task').value+=($('task').value?' ':'')+e.results[i][0].transcript;window.__voiceTask=true;if(window.EngWhisper)window.EngWhisper.badge('Voice engine used: Browser (ar-EG). راجع النص قبل أي حساب.')}};
   const off=()=>{rec=null;$('mic').textContent='Voice'};
   rec.onend=off;rec.onerror=off;
   rec.start();$('mic').textContent='Stop Voice';
