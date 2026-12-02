@@ -98,7 +98,7 @@
       rj = new RegExp(NUM + ' ?(?:' + spec.reject[j].re + ')(?![a-z])'); if (rj.test(nq)) return { ok: false, why: spec.reject[j].why === 'kVA' ? 'kva' : 'hp' };
     }
     for (i = 0; i < spec.units.length; i++) {
-      re = new RegExp(NUM + ' ?(?:' + spec.units[i].re + ')(?![a-z0-9])', 'g');
+      re = new RegExp('(?:^|[^a-wyz])' + NUM + ' ?(?:' + spec.units[i].re + ')(?![a-z0-9])', 'g'); /* a number glued to a Latin letter (OCR "l20") is not read; x is allowed (3x95) */
       while ((m = re.exec(nq))) vals.push(Number(m[1]) * spec.units[i].f);
     }
     if (!vals.length) return { ok: false, why: allNums(nq).length ? 'nounit' : 'badnum' };
