@@ -99,6 +99,24 @@
   }
   function txtText(b64) { try { return new TextDecoder('utf-8').decode(b64ToBytes(b64)); } catch (e) { return ''; } }
 
+
+  /* OCR on device (EngOcr). Result is always flagged ocr + low confidence; the user reviews the text before extraction. */
+  function ocrStatus(msg) {
+    var el = document.getElementById('imp-ocr-status');
+    if (!msg) { if (el) el.remove(); return; }
+    if (!el) { var fc = document.getElementById('finalCard'); if (!fc || !fc.parentNode) return; el = document.createElement('div'); el.id = 'imp-ocr-status'; el.className = 'card imp-chat-flow'; fc.parentNode.insertBefore(el, fc); }
+    el.textContent = msg;
+  }
+  function ocrJob(nm, run, items, notes, suffix) {
+    var O = window.EngOcr; if (!O) { notes.push(nm + ': محتاج OCR.'); return Promise.resolve(); }
+    ocrStatus('OCR \u00b7 ' + nm + ': \u062c\u0627\u0631\u064a \u0627\u0644\u0642\u0631\u0627\u0621\u0629 \u0639\u0644\u0649 \u062c\u0647\u0627\u0632\u0643 (\u0623\u0648\u0644 \u0645\u0631\u0629 \u0628\u064a\u062d\u0645\u0651\u0644 \u0645\u0644\u0641\u0627\u062a \u0627\u0644\u0642\u0631\u0627\u0621\u0629 \u0648\u0645\u0645\u0643\u0646 \u062a\u0627\u062e\u062f \u062f\u0642\u064a\u0642\u0629)...');
+    return run(O, function (st, pr) { ocrStatus('OCR \u00b7 ' + nm + ': ' + st + ' ' + Math.round(pr * 100) + '%'); }).then(function (r) {
+      ocrStatus('');
+      if (!r || r.poor && !r.text) { notes.push(nm + ': الـ OCR معرفش يقرا نص واضح من الملف.'); return; }
+      items.push({ label: nm + suffix + ' ' + r.conf + '%', text: r.text, file: nm, ocr: r });
+    }, function () { ocrStatus(''); notes.push(nm + ': الـ OCR فشل (مكتبة القراءة مش متاحة).'); });
+  }
+
   /* files = the app's attached files array. Resolves {items:[{label,text,file}], notes:[string]} */
   function gather(files) {
     var items = [], notes = [], jobs = (files || []).map(function (f) {
@@ -107,9 +125,11 @@
       if (/\.(txt|md)$/i.test(nm) && f.b64) { var t = txtText(f.b64).trim(); if (t) items.push({ label: nm, text: t, file: nm }); return Promise.resolve(); }
       if (f.b64 && (/pdf/i.test(f.mime || '') || /\.pdf$/i.test(nm))) {
         return pdfText(f.b64).then(function (r) {
-          if (r.scanned) notes.push(nm + ': مفيش نص جوه الـ PDF (غالباً ممسوح ضوئي). محتاج OCR.'); else items.push({ label: nm + (r.pages > 25 ? ' (first 25 pages)' : ''), text: r.text, file: nm });
+          if (!r.scanned) { items.push({ label: nm + (r.pages > 25 ? ' (first 25 pages)' : ''), text: r.text, file: nm }); return; }
+          return ocrJob(nm, function (O, pr) { return O.pdfScanText(f.b64, pr); }, items, notes, ' (scanned PDF, OCR)');
         }, function () { notes.push(nm + ': مقدرتش أقرا الـ PDF.'); });
       }
+      if (f.b64 && window.EngOcr && window.EngOcr.imgOk(f.mime, nm)) return ocrJob(nm, function (O, pr) { return O.imageText(f.b64, f.mime, pr); }, items, notes, ' (image, OCR)');
       notes.push(nm + ': نوع الملف ده مش مدعوم للقراءة المباشرة.'); return Promise.resolve();
     });
     return Promise.all(jobs).then(function () { return { items: items, notes: notes }; });
@@ -136,5 +156,5 @@
     });
   }
 
-  window.EngFileExtract = { aoaToItems: aoaToItems, fromWb: fromWb, pdfText: pdfText, gather: gather, choose: choose, capText: capText, splitHeader: splitHeader };
+  window.EngFileExtract = { aoaToItems: aoaToItems, fromWb: fromWb, pdfText: pdfText, gather: gather, choose: choose, capText: capText, splitHeader: splitHeader, loadPdfJs: loadPdfJs, b64ToBytes: b64ToBytes };
 })();
