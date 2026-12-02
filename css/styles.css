@@ -663,3 +663,25 @@ body .ec-modal textarea,body .ec-modal .ec-input,body .ec-modal select{font-size
 .cs-tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid var(--line,#2a3347);margin-inline-start:6px;vertical-align:middle}
 .cs-tag.t-Code{color:#22c55e;border-color:#16a34a}.cs-tag.t-Userentered{color:#60a5fa;border-color:#3b82f6}
 .cs-tag.t-Assumption{color:#f59e0b;border-color:#d97706}.cs-tag.t-Open{color:#f87171;border-color:#ef4444}
+
+/* v204 UI pass: Eng Calc is a technical (English) surface, so it is LTR; Arabic notes keep their own direction per paragraph */
+body .ec-modal{direction:ltr;text-align:left}
+body .ec-modal .ec-title{font-size:18px;letter-spacing:.2px}
+body .ec-modal .ec-field label{font-size:13px;letter-spacing:.1px}
+body .ec-modal .ec-field input,body .ec-modal .ec-field select{text-align:left;font-size:16px;direction:ltr}
+body .ec-modal .ec-field input:focus,body .ec-modal .ec-field select:focus,body .ec-modal .ec-tab:focus-visible,body .ec-modal .ec-btn:focus-visible{outline:2px solid var(--ac,#2563eb);outline-offset:2px}
+body .ec-modal .ec-tab{border-radius:10px}
+body .ec-modal .ec-btn{border-radius:10px;font-size:15px;letter-spacing:.2px}
+body .ec-modal .ec-warn,body .ec-modal .ec-err,body .ec-modal .ec-summary,body .ec-modal .ec-cx,body .ec-modal .ec-ok,body .ec-modal .ec-table td,body .ec-modal .ec-table th,body .ec-modal p,body .ec-modal li,body .ec-modal .hint{text-align:start}
+body .ec-modal .ec-table{text-align:start}
+body .ec-modal .ec-summary{font-size:15px}
+body .ec-modal .ec-ok{word-break:normal;overflow-wrap:anywhere}
+/* checkbox in the compose card was an unstyled 100%-wide white box */
+body label.mailauto input[type=checkbox],body label.row input[type=checkbox]{width:22px;height:22px;min-height:0;padding:0;margin:0;flex:none;accent-color:#6b7cff}
+/* chat-to-calculator cards: bidi-safe, English technical terms stay LTR inside Arabic text */
+.imp-chat-flow{text-align:start}
+.imp-chat-flow textarea,.imp-chat-flow input{font-size:16px}
+.imp-chat-flow button.imp-chip{min-height:44px}
+/* direction of mixed Arabic/English blocks comes from js/ui-autodir.js (majority language), not from the first letter */
+body .ec-modal .ec-warn,body .ec-modal .ec-err,body .ec-modal .ec-summary,body .ec-modal .ec-cx,body .ec-modal .ec-ok,body .ec-modal .ec-table td,body .ec-modal .ec-table th,body .ec-modal li,body .ec-modal p,body .ec-modal .hint{unicode-bidi:isolate}
+body .ec-modal .ec-steps .ec-ltr.ec-mixed{text-align:left}
