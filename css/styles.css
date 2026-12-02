@@ -685,3 +685,18 @@ body label.mailauto input[type=checkbox],body label.row input[type=checkbox]{wid
 /* direction of mixed Arabic/English blocks comes from js/ui-autodir.js (majority language), not from the first letter */
 body .ec-modal .ec-warn,body .ec-modal .ec-err,body .ec-modal .ec-summary,body .ec-modal .ec-cx,body .ec-modal .ec-ok,body .ec-modal .ec-table td,body .ec-modal .ec-table th,body .ec-modal li,body .ec-modal p,body .ec-modal .hint{unicode-bidi:isolate}
 body .ec-modal .ec-steps .ec-ltr.ec-mixed{text-align:left}
+
+/* v206: tab groups, favorites, More tools */
+body .ec-modal .ec-tabswrap{position:sticky;top:-12px;z-index:3;background:var(--card);padding:6px 0 2px;margin:0 0 10px}
+body .ec-modal .ec-tabswrap .ec-tabs{position:static;top:auto;margin:0 0 6px;padding:2px 0}
+body .ec-modal .ec-favrow{align-items:center}
+body .ec-modal .ec-fav-label{flex:0 0 auto;font-size:12px;color:var(--mut,#9ca3af);padding:0 4px;direction:ltr}
+body .ec-modal .ec-morebtn{border-style:dashed!important;flex:0 0 auto}
+body .ec-modal .ec-moretoggle{display:flex;margin:0 0 6px;direction:ltr}
+body .ec-modal .ec-tabhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;direction:ltr}
+body .ec-modal .ec-tabhead .ec-btn{min-height:44px}
+body .ec-modal .ec-modes{display:flex;flex-wrap:wrap;gap:6px}
+body .ec-modal .ec-modebtn.ec-active{background:#4f46e5!important;border-color:#4f46e5!important;color:#fff!important}
+body .ec-modal .ec-sumcard{border:1px solid var(--line,#2a3347);border-radius:10px;padding:12px;margin:0 0 10px;direction:ltr}
+body .ec-modal .ec-sumcard-t{font-weight:700;margin:0 0 6px;direction:ltr}
+body .ec-modal .ec-sumcard-s{margin:0 0 6px}
