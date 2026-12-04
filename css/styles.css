@@ -700,3 +700,9 @@ body .ec-modal .ec-modebtn.ec-active{background:#4f46e5!important;border-color:#
 body .ec-modal .ec-sumcard{border:1px solid var(--line,#2a3347);border-radius:10px;padding:12px;margin:0 0 10px;direction:ltr}
 body .ec-modal .ec-sumcard-t{font-weight:700;margin:0 0 6px;direction:ltr}
 body .ec-modal .ec-sumcard-s{margin:0 0 6px}
+
+/* v207: tables filter, voice row alignment */
+body .ec-modal .ec-tblfilter{margin:0 0 10px;direction:ltr}
+body .ec-modal .ec-tblfilter input{width:100%;min-height:44px;font-size:16px;box-sizing:border-box}
+.row #mic,.row #attach{margin-left:0;margin-right:0}
+#micTest{font-size:13px;opacity:.85}
