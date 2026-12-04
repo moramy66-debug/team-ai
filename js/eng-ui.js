@@ -536,6 +536,16 @@
       if (hasPlaceholder) {
         out.appendChild(el('div', 'ec-warn', 'تنبيه: بعض الجداول حالتها from_memory_needs_review أو old_edition ويجب التحقق منها أمام المرجع الهندسي المعتمد.'));
       }
+      var fb = el('div', 'ec-tblfilter');
+      var fi = document.createElement('input'); fi.type = 'search'; fi.id = 'ec-tbl-q'; fi.placeholder = 'Filter tables (name, standard, status)'; fi.setAttribute('aria-label', 'Filter tables'); fi.setAttribute('dir', 'ltr');
+      var fc = el('div', 'ec-hint', keys.length + ' tables');
+      fi.addEventListener('input', function () {
+        var q = fi.value.trim().toLowerCase(), n = 0;
+        Array.prototype.forEach.call(tbody.children, function (tr) { var m = !q || tr.textContent.toLowerCase().indexOf(q) >= 0; tr.style.display = m ? '' : 'none'; if (m) n++; });
+        fc.textContent = q ? n + ' of ' + keys.length + ' tables' : keys.length + ' tables';
+      });
+      fb.appendChild(fi); fb.appendChild(fc);
+      out.appendChild(fb);
       out.appendChild(wrap);
     }).catch(function (err) {
       out.innerHTML = '';
