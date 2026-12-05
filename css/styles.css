@@ -706,3 +706,10 @@ body .ec-modal .ec-tblfilter{margin:0 0 10px;direction:ltr}
 body .ec-modal .ec-tblfilter input{width:100%;min-height:44px;font-size:16px;box-sizing:border-box}
 .row #mic,.row #attach{margin-left:0;margin-right:0}
 #micTest{font-size:13px;opacity:.85}
+
+/* v208: collapsible templates on mobile */
+#tmplToggle{display:none}
+@media (max-width:600px){
+ #tmplToggle{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin:0 0 8px;direction:ltr;font-size:14px}
+ body.tm-collapsed #tmpls#tmpls,body.tm-collapsed #utTmplFilters#utTmplFilters{display:none!important}
+}
