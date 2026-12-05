@@ -265,3 +265,32 @@
     setTimeout(function () { try { t.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (x) {} }, 60);
   });
 })();
+
+/* mobile: the template list folds into one button (collapsed by default, folds again after a pick) */
+(function () {
+  'use strict';
+  function build() {
+    var tm = document.getElementById('tmpls');
+    if (!tm || !tm.parentNode || document.getElementById('tmplToggle')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'tmplToggle'; b.className = 'sec';
+    b.setAttribute('aria-controls', 'tmpls');
+    var n = tm.querySelectorAll('button').length;
+    function label() {
+      var on = tm.querySelector('button.on'), open = !document.body.classList.contains('tm-collapsed');
+      var name = on ? (on.textContent || '').trim() : '';
+      b.textContent = (name ? 'Template: ' + name : 'Templates (' + n + ')') + (open ? ' \u25B4' : ' \u25BE');
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    var anchor = document.getElementById('utTmplFilters') || tm;
+    anchor.parentNode.insertBefore(b, anchor);
+    document.body.classList.add('tm-collapsed');
+    b.addEventListener('click', function () { document.body.classList.toggle('tm-collapsed'); label(); });
+    tm.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('button')) setTimeout(function () { document.body.classList.add('tm-collapsed'); label(); }, 50);
+    });
+    label();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(build, 600); });
+  else setTimeout(build, 600);
+})();
