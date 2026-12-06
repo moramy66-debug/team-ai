@@ -41,18 +41,29 @@ $('testBtn').onclick=async()=>{cfg=readCfg();LS.set('teamai.cfg',cfg);showWho();
 window.TMPL_LABEL={'راجع إكسيل':'Review Excel','قارن مستندات':'Compare Documents','راجع مخطط':'Review Drawing','ملاحظات اعتماد':'Approval Comments','لخص مستند':'Summarize Document','خطاب رسمي':'Formal Letter','رد على إيميل':'Email Reply','Humanize':'Humanize','إجراء حسابات':'Run Calculations','مراجعة حسابات':'Calculation Review','مراجعة Load Schedule MEP':'Load Schedule Review (MEP)','حسابات مقاس Cables و Voltage Drop':'Cable Size and Voltage Drop','مراجعة تصميم الحريق':'Fire Protection Design Review','مراجعة حسابات التكييف HVAC':'HVAC Calculation Review','مراجعة حسابات إنشائية':'Structural Calculation Review','مراجعة كميات ومقايسة BOQ':'BOQ Quantities Review','ملاحظات اعتماد فني Submittal':'Submittal Technical Approval Comments'};
 TMPLS.forEach(([n,t])=>{const b=document.createElement('button');b.className='sec i-'+({'راجع إكسيل':'table','قارن مستندات':'compare','راجع مخطط':'ruler','ملاحظات اعتماد':'check','لخص مستند':'doc','خطاب رسمي':'mail','رد على إيميل':'reply','Humanize':'pen','مراجعة حسابات':'calc','إجراء حسابات':'table'}[n]||'doc');b.textContent=(window.TMPL_LABEL&&window.TMPL_LABEL[n])||n;b.setAttribute('data-key',n);b.onclick=()=>{setTmpl(n,t,b)};$('tmpls').appendChild(b)});
 {const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR&&!window.MediaRecorder)$('mic').hidden=true;else{let rec=null,listening=false,wantStop=false,errored=false,restarts=0;
+ if(!SR&&!window.MediaRecorder)$('mic').hidden=true;else{let rec=null,listening=false,wantStop=false,errored=false,restarts=0,base0='',prior='',sessionFin='';
  const srBadge=t=>{if(window.EngWhisper)window.EngWhisper.badge(t)};
  const endSR=()=>{listening=false;$('mic').textContent='Voice'};
+ /* Android Chrome re-finalizes the whole session on every result event, and a restarted session
+    can repeat the last words of the previous one: drop the overlap instead of appending twice */
+ const stripOverlap=(a,b)=>{if(!a||!b)return b;const aw=a.split(' '),bw=b.split(' ');let k=Math.min(aw.length,bw.length);
+  while(k>0){let m=true;for(let i=0;i<k;i++)if(aw[aw.length-k+i]!==bw[i]){m=false;break}if(m)break;k--}
+  return bw.slice(k).join(' ')};
  const startSR=()=>{
   rec=new SR();rec.lang='ar-EG';rec.interimResults=true;rec.continuous=true;
-  rec.onresult=e=>{let interim='';for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){restarts=0;$('task').value+=($('task').value?' ':'')+e.results[i][0].transcript;window.__voiceTask=true;$('task').dispatchEvent(new Event('input',{bubbles:true}))}else interim+=' '+e.results[i][0].transcript}
-   if(interim.trim())srBadge('Voice engine: Browser (ar-EG). Listening, tap Stop Voice when you finish. Hearing: '+interim.trim().slice(-80))};
+  rec.onresult=e=>{let fin='',interim='';
+   for(let i=0;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=' '+r[0].transcript;else interim+=' '+r[0].transcript}
+   fin=fin.replace(/\s+/g,' ').trim();interim=interim.replace(/\s+/g,' ').trim();
+   if(fin&&fin!==sessionFin){restarts=0;sessionFin=stripOverlap(prior,fin);
+    const body=prior&&sessionFin?prior+' '+sessionFin:prior||sessionFin;
+    $('task').value=base0+(base0&&body?' ':'')+body;window.__voiceTask=true;$('task').dispatchEvent(new Event('input',{bubbles:true}))}
+   if(interim)srBadge('Voice engine: Browser (ar-EG). Listening, tap Stop Voice when you finish. Hearing: '+interim.slice(-80))};
   rec.onend=()=>{rec=null;
    if(wantStop||!listening){endSR();if(wantStop&&!errored)srBadge('Voice engine used: Browser (ar-EG). راجع النص قبل أي حساب.');return}
    /* mobile browsers end recognition at every pause even with continuous=true: restart and keep what was already captured */
    if(restarts>=8){endSR();srBadge('Browser voice engine stopped after repeated errors. Try Groq Whisper (Settings), or tap Voice to retry.');return}
-   restarts++;setTimeout(()=>{if(listening&&!wantStop){try{startSR()}catch(e){endSR()}}else endSR()},300)};
+   restarts++;prior=(prior?prior+' ':'')+sessionFin;sessionFin='';
+   setTimeout(()=>{if(listening&&!wantStop){try{startSR()}catch(e){endSR()}}else endSR()},300)};
   rec.onerror=e=>{const er=e&&e.error;if(er==='not-allowed'||er==='audio-capture'||er==='service-not-allowed'){errored=true;wantStop=true;listening=false;endSR();srBadge('Microphone not available ('+er+').')}};
   try{rec.start()}catch(e){}
  };
@@ -60,7 +71,7 @@ TMPLS.forEach(([n,t])=>{const b=document.createElement('button');b.className='se
   if(listening){wantStop=true;listening=false;$('mic').textContent='Voice';if(rec)try{rec.stop()}catch(e){}return}
   if(window.EngWhisper&&window.EngWhisper.shouldUse()){window.EngWhisper.toggle($('mic'));return}
   if(!SR){srBadge('Voice: no microphone engine available (add a Groq key in Settings).');return}
-  wantStop=false;errored=false;listening=true;restarts=0;
+  wantStop=false;errored=false;listening=true;restarts=0;base0=$('task').value.trim();prior='';sessionFin='';
   startSR();$('mic').textContent='Stop Voice';
   srBadge('Voice engine: Browser (ar-EG). Listening, tap Stop Voice when you finish. It keeps going through pauses.');
  }}}
