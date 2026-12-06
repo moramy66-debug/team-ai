@@ -30,6 +30,7 @@ ok(W.clean(pr) === '', 'echoed prompt dropped');
 ok(W.clean('  ') === '', 'blank dropped');
 ok(W.clean('كابل XLPE طوله 80 متر') !== '', 'real text kept');
 ok(W.MODEL === 'whisper-large-v3' && W.getPref() === 'whisper', 'default engine whisper, model');
+ok(W.MAXSEC === 300, 'whisper recording cap 300s');
 const nt = fs.readFileSync('js/eng-newtabs.js', 'utf8');
 ok(!/Math\.|numVal|\*\s*[0-9]/.test(nt.replace(/\/\*[\s\S]*?\*\//, '')), 'new tabs contain no arithmetic');
 console.log('eng-v206-test: ' + n + ' checks, ' + fail + ' failed');
