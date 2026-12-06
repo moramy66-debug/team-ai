@@ -156,7 +156,7 @@
           }, 700);
         };
         mr.start();
-        if (SR) { try { tr = new SR(); tr.lang = 'ar-EG'; tr.interimResults = false; tr.continuous = true; tr.onresult = function (e) { for (var i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) trText += ' ' + e.results[i][0].transcript; }; tr.onerror = function () {}; tr.start(); } catch (e) { tr = null; } }
+        if (SR) { try { tr = new SR(); tr.lang = 'ar-EG'; tr.interimResults = false; tr.continuous = true; tr.onresult = function (e) { for (var i = 0; i < e.results.length; i++) { if (!e.results[i].isFinal) continue; var t = String(e.results[i][0].transcript || '').replace(/\s+/g, ' ').trim(); if (!t) continue; trText = trText.trim(); if (!trText) trText = t; else if (t === trText || trText.indexOf(t) === 0) {} else if (t.indexOf(trText) === 0) trText = t; else trText += ' ' + t; } }; tr.onerror = function () {}; tr.start(); } catch (e) { tr = null; } }
       }).catch(function (e) { out.textContent = 'Microphone not available (' + (e && e.name ? e.name : 'error') + ').'; });
     });
   }
