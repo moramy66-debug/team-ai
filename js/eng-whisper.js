@@ -4,7 +4,7 @@
    Nothing is calculated here. Preference key: ramz-voice-engine ('whisper' default, or 'browser'). */
 (function () {
   'use strict';
-  var MODEL = 'whisper-large-v3', MAXSEC = 120;
+  var MODEL = 'whisper-large-v3', MAXSEC = 300;
   var PROMPT = 'كابل XLPE ونحاس Cu وألمنيوم Al، قاطع MCB وMCCB، voltage drop، short circuit، transformer، generator، load schedule، kW وkVA وkA وmm2، ثلاث فاز 3-phase.';
   var state = 'idle', rec = null, stream = null, chunks = [], timer = null, lastBlob = null, lastExt = 'webm', fallbackOnce = false, btn = null;
   function $(id) { return document.getElementById(id); }
@@ -34,6 +34,7 @@
   }
   function extOf(m) { return /mp4/.test(m) ? 'm4a' : /ogg/.test(m) ? 'ogg' : 'webm'; }
   function setBtn(t) { if (btn) btn.textContent = t; }
+  function fmt(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
   function release() { try { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} stream = null; clearTimeout(timer); }
 
   function transcribe(blob, ext, usePrompt) {
@@ -65,12 +66,12 @@
     ta.value += (ta.value ? ' ' : '') + text; window.__voiceTask = true;
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  function send(blob, ext) {
+  function send(blob, ext, note) {
     state = 'busy'; setBtn('Transcribing...'); badge('Voice engine: Groq Whisper (' + MODEL + '), transcribing...');
     transcribe(blob, ext, true).then(function (text) {
       if (!text) { badge('Voice engine: Groq Whisper. No speech detected, try again closer to the mic.'); return; }
       addToTask(text);
-      badge('Voice engine used: Groq Whisper (' + MODEL + '). راجع النص قبل أي حساب.');
+      badge('Voice engine used: Groq Whisper (' + MODEL + '). راجع النص قبل أي حساب.' + (note || ''));
     }).catch(function (e) {
       fallbackOnce = true;
       badge('Groq Whisper failed (' + (e && e.message ? e.message : 'network error') + '). Next tap uses the browser engine, or retry Whisper with the same recording.', true);
@@ -80,16 +81,24 @@
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
       stream = s; chunks = [];
       var m = mime(); rec = m ? new MediaRecorder(s, { mimeType: m }) : new MediaRecorder(s);
-      var ext = extOf(rec.mimeType || m);
+      var ext = extOf(rec.mimeType || m), limitHit = false;
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = function () {
         release();
         var blob = new Blob(chunks, { type: rec.mimeType || m || 'audio/webm' }); rec = null;
         if (blob.size < 800) { state = 'idle'; setBtn('Voice'); badge('Voice engine: Groq Whisper. Recording was empty.'); return; }
-        lastBlob = blob; lastExt = ext; send(blob, ext);
+        lastBlob = blob; lastExt = ext;
+        send(blob, ext, limitHit ? ' التسجيل وقف عند ' + fmt(MAXSEC) + '، لو لسه في كلام اضغط Voice وكمّل.' : '');
       };
-      rec.start(); state = 'rec'; setBtn('Stop Voice'); badge('Voice engine: Groq Whisper. Recording, tap Stop Voice when you finish (max ' + MAXSEC + ' s).');
-      timer = setTimeout(function () { if (rec && rec.state === 'recording') rec.stop(); }, MAXSEC * 1000);
+      /* timeslice keeps chunks flowing so a crash mid-recording cannot lose everything */
+      rec.start(1000); state = 'rec'; setBtn('Stop Voice');
+      var t0 = Date.now();
+      badge('Voice engine: Groq Whisper. Recording 0:00 / ' + fmt(MAXSEC) + ', tap Stop Voice when you finish.');
+      var tick = setInterval(function () {
+        if (state !== 'rec') { clearInterval(tick); return; }
+        badge('Voice engine: Groq Whisper. Recording ' + fmt(Math.floor((Date.now() - t0) / 1000)) + ' / ' + fmt(MAXSEC) + ', tap Stop Voice when you finish.');
+      }, 1000);
+      timer = setTimeout(function () { limitHit = true; if (rec && rec.state === 'recording') rec.stop(); }, MAXSEC * 1000);
     }).catch(function (e) {
       state = 'idle'; setBtn('Voice'); fallbackOnce = true;
       badge('Microphone not available (' + (e && e.name ? e.name : 'error') + '). Next tap uses the browser engine.');
@@ -158,5 +167,5 @@
     m.insertAdjacentElement('afterend', b);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addTestButton); else setTimeout(addTestButton, 0);
-  window.EngWhisper = { shouldUse: shouldUse, toggle: toggle, badge: badge, transcribe: transcribe, clean: clean, getPref: pref, setPref: setPref, PROMPT: PROMPT, MODEL: MODEL };
+  window.EngWhisper = { shouldUse: shouldUse, toggle: toggle, badge: badge, transcribe: transcribe, clean: clean, getPref: pref, setPref: setPref, PROMPT: PROMPT, MODEL: MODEL, MAXSEC: MAXSEC };
 })();
